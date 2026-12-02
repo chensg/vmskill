@@ -64,3 +64,13 @@ MUSIC_GAIN = -21.0
 python episode.py status <项目目录>      # 各环节到哪一步了
 python episode.py deliver <项目目录>     # 封装、响度、片长、字幕、英文轨、封面、发布文案、门禁；只打印没过的
 ```
+
+## 变体：Zelva 式字幕（2026-12-02 赵娥 Short 起）
+
+英文单语、烧录字幕、2~3 个词一屏跟着说话跳（黄字粗描边），照 Zelva 那类动画频道：
+
+- `SUB_MODE = "burn"`；每条旁白的字幕串用 `‖` 切成 2~3 词一屏。
+- `CUE_WORDS = {字幕串: [每屏起点相对说话开始的秒数]}`：有就按逐词时间换屏，没有照旧按字数分（屏数对不上也退回按字数）。
+  逐词时间用本机 faster-whisper `word_timestamps=True` 量剪过首尾静音的旁白（赵娥那支 `build/asr_check.py` → `build_subs.py`）。
+- `SUB_PRIMARY = "&H0028C8F5"`（黄）、`SUB_OUTLINE = 6`、`SUB_SHADOW = 2`、`SUB_FONT = "Segoe UI Black"`、`SUB_FS = 74`、`SUB_BOT = 1530`；`CUE_MIN = 0.25`。
+- 回归：`tests/test_cue_words.py`。

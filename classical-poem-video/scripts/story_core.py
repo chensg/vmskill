@@ -96,6 +96,10 @@ _default("MUSIC_HP", None)
 # 和新做法正面冲突。缺省 False，旧片照旧拦。
 _default("TIGHT_PACING", False)
 _default("SUB_CUE", "‖")                         # 字幕换屏符：一条旁白的字幕分几屏先后出，每屏仍 ≤2 行（SUB_SEP 是屏内换行）
+_default("CUE_WORDS", {})                       # {字幕串: [每屏起点相对说话开始的秒数]}：按逐词时间换屏（Zelva 式 2~3 词一跳）
+_default("SUB_PRIMARY", None)                    # 烧录字幕字色（ASS &H00BBGGRR），None＝按 POLARITY
+_default("SUB_OUTLINE", None)                    # 烧录字幕描边粗细，None＝按 POLARITY
+_default("SUB_SHADOW", None)                     # 烧录字幕阴影，None＝按 POLARITY
 _default("CUE_MIN", 1.0)                         # 换屏后每屏至少在屏几秒
 _default("SHOT_LABELS", {})                      # 画面角标 {镜号: 文字}
 
@@ -1119,6 +1123,12 @@ def cue_times(st, en, txt):
     cues = sub_cues(txt)
     if len(cues) <= 1:
         return [(st, en, txt)]
+    offs = CUE_WORDS.get(txt)
+    if offs and len(offs) == len(cues):
+        # 逐词时间：字幕窗 st 是说话起点前 0.10 秒（timeline() 里 max(0, vs-0.10)），第一屏从 st 起
+        vs = st + 0.10 if st > 0 else 0.0
+        ts = [st] + [min(en - 0.05, max(st, vs + o)) for o in offs[1:]]
+        return [(ts[k], ts[k + 1] if k + 1 < len(cues) else en, c) for k, c in enumerate(cues)]
     w = [max(1, len("".join(sub_lines(c)))) for c in cues]
     span = en - st
     if span < CUE_MIN * len(cues):
@@ -3836,6 +3846,21 @@ def _style(name, size, pol, spacing=0, align=5, heavy=False, font=None):
             % (name, font or SUB_FONT, size, pri, pri, out, out, bold, spacing, ol, sh, align))
 
 
+def _sub_m_style():
+    """烧录字幕 M 样式；SUB_PRIMARY / SUB_OUTLINE / SUB_SHADOW 有值就覆盖 POLARITY 给的字色、描边、阴影。"""
+    st = _style("M", SUB_FS, POLARITY, 2)
+    if SUB_PRIMARY is None and SUB_OUTLINE is None and SUB_SHADOW is None:
+        return st
+    f = st.split(",")          # Name,Font,Size,Pri,Sec,Out,Back,Bold,...,BorderStyle(15),Outline(16),Shadow(17)
+    if SUB_PRIMARY:
+        f[3] = f[4] = SUB_PRIMARY
+    if SUB_OUTLINE is not None:
+        f[16] = str(SUB_OUTLINE)
+    if SUB_SHADOW is not None:
+        f[17] = str(SUB_SHADOW)
+    return ",".join(f)
+
+
 def styles_block():
     return "[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour," \
            "SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline," \
@@ -3845,7 +3870,7 @@ def styles_block():
                         _style("TS", 44, TITLE_POLARITY, 8),
                         _style("CT", 88, COVER_POLARITY or TITLE_POLARITY, 6, heavy=COVER_HEAVY),
                         _style("CTS", 44, COVER_POLARITY or TITLE_POLARITY, 8, heavy=COVER_HEAVY),
-                        _style("M", SUB_FS, POLARITY, 2),
+                        _sub_m_style(),
                         _style("L", 26, POLARITY, 0, 3),
                         _style("P", POEM_FS, TITLE_POLARITY, 0, 8, font=POEM_FONT or SUB_FONT),
                         _style("PD", POEM_FS, "dark_on_light", 0, 8, font=POEM_FONT or SUB_FONT)]

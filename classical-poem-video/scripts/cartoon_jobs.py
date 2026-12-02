@@ -47,6 +47,22 @@ def do_refs(keys):
     os.makedirs(REFD, exist_ok=True)
     start()
     cg.ew.prompt = lambda n: C.REF_STYLE + C.REFS[n] + NOTEXT
+    if getattr(C, "REF_ENGINE", "qwen") == "moss":
+        # 混合管线（严蕊 11-28）：定妆用 MOSS 50 步（脸成人、好看），镜头仍是 Qwen-Edit 拿定妆图当参考。
+        # MOSS 不听「half-length」，定妆写成「medium close shot」的近景，脸大，编辑模型才学得到脸。
+        # 每个键出 REF_CANDS 个种子进 角色/候选/，人挑一张拷成 角色/<键>.png。
+        wf0 = cg.load_wf("moss_image")
+        cand = os.path.join(REFD, "候选")
+        os.makedirs(cand, exist_ok=True)
+        for k in keys or C.REFS:
+            if os.path.exists(os.path.join(REFD, k + ".png")):
+                continue
+            for sd in getattr(C, "REF_CANDS", (21, 77)):
+                out = os.path.join(cand, "%s_s%d.png" % (k, sd))
+                if not os.path.exists(out):
+                    print("==> 定妆（MOSS）", k, sd)
+                    cg._gen_image(k, 50, sd, REF_SIZE[0], REF_SIZE[1], out, wf0, "定妆_" + k, engine="moss")
+        return
     wf0 = cg.load_wf("qwen2512")
     for k in keys or C.REFS:
         out = os.path.join(REFD, k + ".png")
