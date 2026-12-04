@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """一支片子的三件杂事。都**只看文件**，不 import、不 exec 引擎和配置，所以不走引擎的片子也能用。
 
-    python episode.py new <项目目录> --type short|long [--title 片名]
+    python episode.py new <项目目录> --type short|long|quote [--title 片名]
     python episode.py status <项目目录>
-    python episode.py deliver <项目目录> [--video 成片.mp4] [--type short|long] [--mono | --en-only] [-v]
+    python episode.py deliver <项目目录> [--video 成片.mp4] [--type short|long|quote] [--mono | --en-only] [-v]
         --en-only：只出英文、英文旁白当主轨的片子（第二频道）：同名 .srt 就是英文字幕，不要独立英文轨和第二张封面
 
 new      建 <项目>/build/ 和 素材/，从本脚本所在的 scripts/ 复制常用工具和预设（presets/）：
@@ -41,12 +41,16 @@ COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.
 # Short 走讲述引擎（模板 + story_core）；长片走 film.py（整片合成）+ longfilm/ 里的生成工具
 BY_TYPE = {"short": ["story_core.py", "make_story_v.py"],
            "long": ["film.py"] + ["longfilm/" + f for f in ("pika_seedvr2.py", "run_pika.py", "mm_music.py", "sep_vocals.py",
-                                                           "frame_strips.py", "fish_en.py")]}
+                                                           "frame_strips.py", "fish_en.py")],
+           # 名句片：讲述引擎 + 参考图生影片（comfy_gen video 首幀写 @角色）+ Fish 女声 + 逐词字幕
+           "quote": ["story_core.py", "make_story_v.py", "cue_words.py"]
+                    + ["longfilm/" + f for f in ("fish_en.py", "mm_music.py", "sep_vocals.py")]}
 # 预设：(presets/ 里的文件, 落到 build/ 里叫什么)
 PRESETS = {"short": [("segment_config_short_v2.py", "segment_config.py")],
            "long": [("film_config_long.py", "film_config.py"), ("vid_prompts.py", "vid_prompts.py"),
-                    ("music_prompts.py", "music_prompts.py")]}
-SIZE = {"short": (1080, 1920), "long": (1920, 1080)}
+                    ("music_prompts.py", "music_prompts.py")],
+           "quote": [("segment_config_quote.py", "segment_config.py")]}
+SIZE = {"short": (1080, 1920), "long": (1920, 1080), "quote": (1080, 1920)}
 COVER_MAX = 2 * 1024 * 1024          # YouTube 缩略图上限 2MB
 LUFS_TARGET, LUFS_TOL = -15.0, 1.0   # 平台标准 −14~−16
 
@@ -258,13 +262,35 @@ LONG_DOCS = {
 }
 
 
+QUOTE_DOCS = {
+    "讲述稿.md": "# {title}\n\n> 片型：{kind}。一句名句、四个镜头、15~20 秒。做法见 references/{fmt}。\n"
+                 "> 写完交给用户看（门禁一）：名句原文、出处、造型、四镜。\n\n"
+                 "## 名句\n\n> 原文（逐字照原书）\n\n— 作者，《书名》，年份（公有领域依据：）\n\n"
+                 "## 造型\n\n- 服装：\n- 场景：\n- 调色：\n\n"
+                 "## 四镜\n\n| 镜 | 秒 | 画面 | 旁白 |\n|---|---|---|---|\n"
+                 "| 1 | 2 | 钩子：眼睛特写，慢慢抬眼看镜头 | — |\n| 2 | 3 | 中景：服装和环境，一个小动作 | — |\n"
+                 "| 3 | 5 | 近景：看着镜头 | 名句上半 |\n| 4 | 4 | 收尾：移开视线／微笑，能接回开头 | 名句下半＋署名 |\n",
+    "出图任务书.md": "# {title}：影片任务书（竖版 9:16）\n\n"
+                     "> 本机 MiniMax H3 参考图生影片：首幀写 @角色名，读 素材/角色/<角色名>.png。\n"
+                     "> `python comfy_gen.py video` 出 480p → `strip <档名>` 看帧条 → `upscale <档名> --fvsr` 到 1080×1920。\n\n"
+                     "## 影片固定開頭\n\n> Use <Picture 1> as the subject reference for her face and hair: the same beautiful East Asian "
+                     "woman in her late twenties, same face, red lips, gold hoop earrings, but she is NOT wearing a red dress now. "
+                     "填：服装. 填：场景与光. Vertical cinematic shot, shallow depth of field, film grain.\n\n"
+                     "## 影片固定結尾\n\n> One single continuous shot with no cut. Slow, small, continuous movements. "
+                     "She does not speak, her lips stay closed. No text, no subtitles, no logo. Only soft ambience, no music.\n\n"
+                     "| 影片 | 首幀 | 秒 | 動作句 |\n|---|---|---|---|\n"
+                     "| ▶01_填 | @填角色名 | 8 | 填：一个镜头只做一件事 |\n",
+}
+
+
 def cmd_new(proj, kind, title):
     proj = os.path.abspath(proj)
     if is_library_root(proj):
         sys.exit("!!! %s 看起来是片库根（底下有两个以上带 素材/ 或 build/ 的子目录）。给一个新的子目录。" % proj)
     title = title or os.path.basename(proj)
     build = os.path.join(proj, "build")
-    for d in (build, os.path.join(proj, "素材", "生成"), os.path.join(proj, "素材", "实物")):
+    for d in (build, os.path.join(proj, "素材", "生成"), os.path.join(proj, "素材", "实物")) + \
+            ((os.path.join(proj, "素材", "角色"),) if kind == "quote" else ()):
         os.makedirs(d, exist_ok=True)
     made, kept = [], []
 
@@ -284,9 +310,11 @@ def cmd_new(proj, kind, title):
         if os.path.isfile(preset):
             text = open(preset, encoding="utf-8").read().replace("__TITLE__", title)
             put(os.path.join(build, dst), lambda d, t=text: open(d, "w", encoding="utf-8", newline="\n").write(t))
-    fmt = "format-short-v2.md" if kind == "short" else "long-film.md"
-    for name, body in dict(DOCS, **(LONG_DOCS if kind == "long" else {})).items():
-        text = body.format(title=title, kind="Short（竖版）" if kind == "short" else "横版长片", fmt=fmt)
+    fmt = {"short": "format-short-v2.md", "long": "long-film.md", "quote": "quote-reel.md"}[kind]
+    extra = {"long": LONG_DOCS, "quote": QUOTE_DOCS}.get(kind, {})
+    for name, body in dict(DOCS, **extra).items():
+        text = body.format(title=title, fmt=fmt,
+                           kind={"short": "Short（竖版）", "long": "横版长片", "quote": "名句片（竖版）"}[kind])
         put(os.path.join(proj, name), lambda d, t=text: open(d, "w", encoding="utf-8", newline="\n").write(t))
     try:
         rev = subprocess.run(["git", "-C", HERE, "rev-parse", "--short", "HEAD"],
@@ -301,6 +329,9 @@ def cmd_new(proj, kind, title):
         print("已存在、没动 %d 个：%s" % (len(kept), short_list(kept, 8)))
     if kind == "long":
         print("长片走 film.py：填 build/film_config.py，然后 python film.py check。流程见 references/long-film.md")
+    if kind == "quote":
+        print("名句片：角色主图放进 素材/角色/，填 出图任务书.md 的影片表（首幀写 @角色名），"
+              "然后 python comfy_gen.py video。流程见 references/quote-reel.md")
     print("下一步：写 查证记录.md → 讲述稿.md → 门禁一。做法见 references/%s" % fmt)
 
 
@@ -454,13 +485,17 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
     if kind == "short":
         add(dur is not None and dur <= 180.0, "片长", "%.1fs ≤ 180s" % (dur or 0),
             "%.1fs，超过 Shorts 的 180s 硬线" % (dur or 0))
+    if kind == "quote":                  # 名句片 15~20 秒；字幕烧在画面里，没有 SRT、没有第二条音轨
+        add(dur is not None and dur <= 30.0, "片长", "%.1fs ≤ 30s" % (dur or 0),
+            "%.1fs —— 名句片超过 30 秒就是句子选长了（references/quote-reel.md）" % (dur or 0))
+        en_only = mono = True
     i = lufs(v)
     add(i is not None and abs(i - LUFS_TARGET) <= LUFS_TOL, "响度", "%.1f LUFS" % (i or 0),
         ("%.1f LUFS，要 %.0f±%.0f" % (i, LUFS_TARGET, LUFS_TOL)) if i is not None else "量不出响度")
 
     zh, en, eng = sidecars(v)
     for key, p, need in (("字幕en" if en_only else "字幕zh", (zh or en) if en_only else zh, True), ("字幕en", en, not mono)):   # 只出英文：同名 .srt（长片）或 .en.srt（Short）都算
-        if not need:
+        if not need or kind == "quote":
             continue
         if not p:
             add(False, key, "", "成片旁边没有这份 SRT"); continue
@@ -548,10 +583,10 @@ def main(argv):
         return rest[rest.index(name) + 1] if name in rest and rest.index(name) + 1 < len(rest) else None
     kind = opt("--type")
     if kind and kind not in SIZE:
-        sys.exit("--type 只有 short / long")
+        sys.exit("--type 只有 short / long / quote")
     if what == "new":
         if not kind:
-            sys.exit("new 要写明 --type short 或 --type long")
+            sys.exit("new 要写明 --type short / long / quote")
         cmd_new(proj, kind, opt("--title"))
     elif what == "status":
         cmd_status(proj)

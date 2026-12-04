@@ -22,7 +22,7 @@
 | `el_tts.py` | ElevenLabs 旁白：`gen zh/en` 逐条生成（重出时自动清 _orig/_raw 旧件）、`asr zh/en` 转写分类核对、`credits` 查额度 |
 | `vo_trim.py` | 剪 TTS 每条头尾自带的静音。**讲述片下载完旁白、`sync` 之前必跑**。账本 `_trimmed.json` 认得出重出过的新录音（不再拿旧原件盖掉） |
 | `el_web_image.py` / `.js` | ElevenLabs 网页版出图：任务书 → 压缩提示词 → 页面里提交与收 2K 原图 → 下载 |
-| `comfy_gen.py` + `comfy/*.api.json` | 本机 ComfyUI：`start`／`check`；`image`（`--fast`/`--variants` 进候选，`promote` 转正，`sheet` 联络表）；`video`（缺首帧自动补 4 步、硬切当场报，`strip` 帧条）；`upscale`（SeedVR2 / lanczos）；`notes` 生成记录。每次生成记进 `素材/生成/comfy_log.jsonl`。影片秒数用引擎的 `vidplan write` 算 |
+| `comfy_gen.py` + `comfy/*.api.json` | 本机 ComfyUI：`start`／`check`；`image`（`--fast`/`--variants` 进候选，`promote` 转正，`sheet` 联络表）；`video`（缺首帧自动补 4 步、硬切当场报，`strip` 帧条；首幀写 `@角色名` 走参考图生影片 h3_r2v）；`upscale`（SeedVR2 / lanczos / `--fvsr` FlashVSR+ Base tc2）；`notes` 生成记录。每次生成记进 `素材/生成/comfy_log.jsonl`。影片秒数用引擎的 `vidplan write` 算 |
 | `upscale.py` | 档案照片 EDSR ×2 超分（OpenCV，CPU）。中文路径安全；单进程（OpenCV 自己吃满线程，多进程反而慢 3 倍） |
 | `vo_split.py` | 把一整条真人朗读切成一句一个文件 |
 | `music_index.py` / `sfx_index.py` | 素材库（`ani/_素材库/`）。`music_index.py find --dur <片长>` 是查库入口 |
@@ -39,7 +39,7 @@
 
 | 命令 | 做什么 |
 |---|---|
-| `new <项目目录> --type short\|long [--title 片名]` | 建 `build/`、`素材/`，复制模板、引擎和常用工具；Short 放 `presets/segment_config_short_v2.py`；生成讲述稿 / 查证记录 / 素材处理说明骨架；记引擎提交号（`build/ENGINE_COMMIT.txt`）。**已有文件不覆盖**，片库根拒绝 |
+| `new <项目目录> --type short\|long\|quote [--title 片名]` | 建 `build/`、`素材/`，复制模板、引擎和常用工具；Short 放 `presets/segment_config_short_v2.py`，名句片放 `presets/segment_config_quote.py`、多建 `素材/角色/` 和只有影片表的 `出图任务书.md`；生成讲述稿 / 查证记录 / 素材处理说明骨架；记引擎提交号（`build/ENGINE_COMMIT.txt`）。**已有文件不覆盖**，片库根拒绝 |
 | `status <项目目录>` | 稿子、门禁、旁白到了几条（缺的点名）、素材、中间件、成片与字幕音轨、封面、发布文案；末行是按缺什么推的下一步 |
 | `deliver <项目目录> [--video 成片] [--type short\|long] [--mono] [-v]` | 封装（H.264、单音轨、AAC 48k 立体声、画面尺寸）、响度 −15±1、Short ≤180s、中英 SRT 不超片长、英文轨与画面等长、封面 ≤2MB（长片要英文那张）、`publish.py check`、长片章节时间码、门禁签字。只打印没过的，全过退出码 0 |
 
@@ -60,6 +60,7 @@
 | `longfilm/mm_music.py` | 本机 MiniMax Music3 出纯音乐，读 `music_prompts.py`。**收进来后没联机跑过** |
 | `longfilm/frame_strips.py` | 影片每条抽 6 帧拼成一行，再叠成总表 |
 | `longfilm/sep_vocals.py` | HDemucs 报配乐里的人声占比，出去人声版（用 ComfyUI 的 python 跑） |
-| `longfilm/fish_en.py` | 英文旁白：Fish s2-pro，过提亮 EQ |
+| `longfilm/fish_en.py` | 英文旁白：Fish s2-pro，过提亮 EQ；`--voice <id>` 换音色（名句片的女声）、`--speed` |
+| `cue_words.py` | 本机 faster-whisper 量 `vo/` 的逐词时间，打印分屏好的 NARR 字幕串和 `CUE_WORDS`（名句片、Zelva 式字幕），顺带报稿子里没听到的词 |
 
 回归 `tests/test_film.py`（两三分钟）。

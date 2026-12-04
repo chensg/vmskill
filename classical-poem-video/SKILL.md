@@ -30,11 +30,13 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - **MV**（用户给一条带演唱的成品歌）：`make_v.py` + `MUSIC_MODE="song"`，见 `references/mv.md`。
 - 横版长片分段做，`join.py` 拼全片。
 
-**现行两个片型**，开片用 `python episode.py new <项目目录> --type short|long`：
+**现行三个片型**，开片用 `python episode.py new <项目目录> --type short|long|quote`：
 
 - **Short 新做法七条** → `references/format-short-v2.md`（带 `segment_config` 预设，模板不用改）
 - **横版长片分章节＋章节卡** → 规矩 `references/format-long-chapters.md`，做法 `references/long-film.md`
   （走 `film.py`：一个脚本从讲述稿和旁白合成全片，不走讲述引擎）
+- **名句片**（TikTok / Reels：东方美人换造型看着你念一句名句，英文单语、烧录逐词字幕）→ `references/quote-reel.md`
+  （参考图生影片：出图任务书影片表首幀写 `@角色名`；`upscale --fvsr`；`cue_words.py` 量逐词时间）
 
 **接手一支做到一半的片子，先跑 `python episode.py status <项目目录>`**，二十行以内告诉你稿子、门禁、旁白、素材、交付物各到哪一步，别先去读一堆文档。
 
@@ -165,6 +167,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 | 什么时候 | 读哪份 |
 |---|---|
 | 做 Short（新做法七条、`TOP_BAR` / `TIGHT_PACING` / `MUSIC_HP`） | `references/format-short-v2.md` |
+| 名句片（参考图生影片、Fish 女声、逐词字幕、TikTok/IG 规则） | `references/quote-reel.md` |
 | 做横版长片：分章、章节卡、简介时间码的规矩 | `references/format-long-chapters.md` |
 | 做横版长片：`film.py` 的流程、`film_config.py` 怎么写、生成影片和配乐 | `references/long-film.md` |
 | 做讲述片：门禁、事实分级、时间轴与气口、字幕、转场、侧链、封面 | `references/storytelling.md` |
@@ -199,7 +202,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 
 - 讲述：`make_story_v.py`（竖）、`make_story_h.py`（横）、`story_core.py`（引擎）、`join.py`（分段拼全片）
 - 诗词 / MV：`make_v.py`、`lyric_sync.py`
-- 旁白：`narr_build.py`（稿子拆成一句一条）、`vo_trim.py`（剪静音）、`vo_split.py`（切真人朗读）、`el_tts.py`
+- 旁白：`narr_build.py`（稿子拆成一句一条）、`vo_trim.py`（剪静音）、`vo_split.py`（切真人朗读）、`el_tts.py`、`cue_words.py`（逐词字幕时间）
 - 出图与生成：`comfy_gen.py` + `comfy/`、`el_web_image.py` / `.js`、`upscale.py`
 - 卡通片：`cartoon_jobs.py`（配置 `presets/cartoon_config.py`）、`qwen_edit.py`（Qwen-Image-Edit-2511 参考图出图 / 修图）
 - 素材与下载：`chatcut_dl.py`、`sort_downloads.py`、`music_index.py`、`sfx_index.py`

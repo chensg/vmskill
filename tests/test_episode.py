@@ -273,6 +273,24 @@ def test_new(tmp):
     ok(v.returncode == 0 and "0 条" in v.stdout, "vid_prompts.py 预设能跑")
     s = subprocess.run([sys.executable, EP, "status", p2], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     ok("film_config.py" in s, "status 认得长片配置")
+
+    p3 = os.path.join(tmp, "新名句片")
+    r = subprocess.run([sys.executable, EP, "new", p3, "--type", "quote"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    b3 = os.path.join(p3, "build")
+    ok(r.returncode == 0 and all(os.path.isfile(os.path.join(b3, f)) for f in
+                                 ("make_story_v.py", "story_core.py", "segment_config.py", "cue_words.py", "fish_en.py",
+                                  "comfy_gen.py", os.path.join("comfy", "h3_r2v.api.json")))
+       and os.path.isdir(os.path.join(p3, "素材", "角色")) and os.path.isfile(os.path.join(p3, "出图任务书.md")),
+       "名句片：铺讲述引擎、名句预设、cue_words、fish_en、r2v 工作流，建 素材/角色/ 和影片任务书")
+    cfg = open(os.path.join(b3, "segment_config.py"), encoding="utf-8").read()
+    ok('SUB_MODE = "burn"' in cfg and 'LANGS = ["en"]' in cfg, "名句预设：英文单语、烧录字幕")
+    g = subprocess.run([sys.executable, "make_story_v.py", "gates"], cwd=b3, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    ok("Traceback" not in g.stdout + g.stderr, "名句预设引擎读得进去：gates 不崩（%s）" % (g.stderr.strip()[-200:]))
+    v = subprocess.run([sys.executable, "comfy_gen.py", "list"], cwd=b3, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    ok(v.returncode == 0 and "@填角色名" in v.stdout, "只有影片表的任务书：comfy_gen list 读得通（%s）" % (v.stdout + v.stderr).strip()[-200:])
     ok("film.py check 还跑不通" in s and "Traceback" not in s, "长片骨架的 status：说 check 还跑不通，不崩、不乱报镜数")
     fc = os.path.join(b2, "film_config.py")
     src = open(fc, encoding="utf-8").read()

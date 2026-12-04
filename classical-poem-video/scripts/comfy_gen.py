@@ -13,7 +13,7 @@
     python comfy_gen.py sheet [档名...] | sheet --cand <档名>              # 拼联络表（带档名）
     python comfy_gen.py video [档名...] [--res 480|768] [--turbo] [--seed N]   # 默认 480p
     python comfy_gen.py strip <档名>                # 影片 6 帧条 + 切镜检测
-    python comfy_gen.py upscale <档名...> [--seedvr2|--lanczos] [--to WxH]
+    python comfy_gen.py upscale <档名...> [--seedvr2|--lanczos|--fvsr] [--to WxH]   # --fvsr＝FlashVSR+ Base tc2（16:9/9:16）
     python comfy_gen.py upscale --image <档名|图片路径...> [--lanczos] [--to WxH]   # 静帧，默认 SeedVR2 到 4K
     python comfy_gen.py music <名> --style "…" [--secs 180] [--plan 10 | --abc 谱.abc] [--lyrics-file f]   # YuE2 配乐 → ../素材/配乐/（默认纯音乐）
     python comfy_gen.py sfx <名> "<描述>" [--secs 5] [--kind SFX|One-shot] [--enhance]   # Stable Audio 3 → ../素材/音效/
@@ -49,7 +49,8 @@
     > ……（不要文字、不要正脸、不要切镜头）
     | 影片 | 首幀 | 秒 | 動作句 |
     | ▶01_翻身 | 01_翻身 | 6 | 潛水員坐在船舷，向後翻身落進海裡…… |
-首幀写图的档名＝图生影片（先出图、再让它动，构图最可控）；写 - ＝文生影片。
+首幀写图的档名＝图生影片（先出图、再让它动，构图最可控）；写 - ＝文生影片；
+写 @角色名＝参考图生影片（读 ../素材/角色/<角色名>.png，同一个人换衣服换场景；名句片用，references/quote-reel.md）。
 
 ==== 本机（实测，memory local-3090-model-licenses）====
   图  Qwen-Image-2512（Apache-2.0）：默认直出 1088×1920，50 步约 4.7 分钟（928×1664 是 3.5 分钟）/ 4 步 10~20 秒
@@ -120,6 +121,10 @@ NODES = {
     "h3_i2v": dict(gen=("105:104", "MiniMaxH3ImageToVideo"), secs=("105:111", "PrimitiveFloat"),
                    seed=("105:15", "RandomNoise"), turbo=("105:126", "PrimitiveBoolean"),
                    image=("114", "LoadImage"), save=("92", "SaveVideo")),
+    # 参考图生影片（Pika 8 步 HD LoRA）：同一个人换衣服换场景，脸跟着参考图走（名句片，references/quote-reel.md）。
+    # 提示词以 "Use <Picture 1> as the subject reference" 开头（写进「影片固定開頭」）。宽高 32 的倍数，帧数 17k+5、24fps
+    "h3_r2v": dict(gen=("7", "MiniMaxH3ReferenceToVideo"), seed=("8", "RandomNoise"),
+                   ref=("17", "LoadImage"), save=("16", "SaveVideo")),
     "seedvr2": dict(video=("73", "LoadVideo"), mult=("66:57", "ResizeImageMaskNode"),
                     chunk=("66:105", "PrimitiveBoolean"), save=("76", "SaveVideo")),
     # 静帧版：seedvr2 的 LoadVideo/拆帧/CreateVideo/SaveVideo 换成 LoadImage/SaveImage，中间节点不动
@@ -142,7 +147,7 @@ NODES = {
     "moss_tts": dict(ref=("2", "LoadAudio"), gen=("3", "MossTTSV15_VoiceClone"), save=("4", "SaveAudioAdvanced")),
     "moss_tts_ref": dict(gen=("2", "MossTTSV15_GenerateSpeech"), save=("4", "SaveAudioAdvanced")),
 }
-FAMILY = {"qwen2512": "image", "h3_t2v": "video", "h3_i2v": "video", "seedvr2": "upscale",
+FAMILY = {"qwen2512": "image", "h3_t2v": "video", "h3_i2v": "video", "h3_r2v": "video_r2v", "seedvr2": "upscale",
           "seedvr2_image": "upscale", "yue2": "music", "stable_audio3": "sfx", "moss_image": "image_moss",
           "moss_tts": "tts", "moss_tts_ref": "tts"}
 TTS_LANG = {"zh": "Chinese", "en": "English"}
@@ -458,6 +463,10 @@ def say_eta(total, n):
 
 # ---------------------------------------------------------------- 任务书
 def vertical():
+    md = open(ew.BRIEF, encoding="utf-8").read()
+    if "## 固定開頭" not in md:                    # 只有影片表的任务书（名句片）：看标题到第一节之间
+        head = md.split("\n## ", 1)[0]
+        return bool(re.search(r"9:16|豎構圖|竖构图|豎版|竖版", head))
     head = ew._brief()[0]
     return bool(re.search(r"9:16|豎構圖|竖构图|豎版|竖版", head))
 
@@ -533,7 +542,8 @@ def cmd_check():
 
 
 def cmd_list():
-    head, ends, extra, desc, rows = ew._brief()
+    has_images = "## 固定開頭" in open(ew.BRIEF, encoding="utf-8").read() if os.path.exists(ew.BRIEF) else True
+    rows = ew._brief()[4] if has_images else {}          # 名句片的任务书只有影片表
     d = dst()
     for n in rows:
         c = len([f for f in os.listdir(cand_dir(n)) if f.endswith(".png")]) if os.path.isdir(cand_dir(n)) else 0
@@ -691,6 +701,54 @@ def _first_frame(ff, w, h):
     return src
 
 
+def r2v_frames(secs):
+    """秒 → H3 帧数（24fps，17k+5，124~362 即约 5.2~15 秒）。"""
+    k = max(7, min(21, int(round((secs * 24 - 5) / 17.0))))
+    return 17 * k + 5
+
+
+def ref_image(name):
+    """角色参考图：<项目>/素材/角色/<名>.png|.jpg|.webp。"""
+    for ext in IMG_EXTS_REF:
+        p = os.path.join(os.path.dirname(dst()), "角色", name + ext)
+        if os.path.exists(p):
+            return p
+    sys.exit("!!! 没有角色参考图 素材/角色/%s.png（名句片：把角色主图放进去）" % name)
+
+
+IMG_EXTS_REF = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def _r2v(n, ref, secs, w, h, seed, i, tot, suf):
+    """参考图生影片（MiniMax H3 + Pika 8 步 HD）。2026-12-04 实测：480×832、192 帧约 7 分半，311 帧约 8 分钟；
+    脸跟参考图很稳，衣服写 "NOT wearing …" 才会换；原生英文台词有时整句对、有时丢词，H3 还会自己编台词 ——
+    名句片的声音一律走旁白（Fish），影片的声音只当环境声、先过 faster-whisper。"""
+    key = "h3_r2v"
+    wf = load_wf(key)
+    N = NODES[key]
+    p, sd, fr = vprompt(n), seed_of(n, seed), r2v_frames(secs)
+    if "<Picture 1>" not in p:
+        print("!! %s 的提示词里没有 <Picture 1>：H3 不知道参考图是谁。把 \"Use <Picture 1> as the subject reference …\""
+              " 写进「影片固定開頭」" % n)
+    wf[N["gen"][0]]["inputs"].update(prompt=p, width=w, height=h, length=fr)
+    wf[N["seed"][0]]["inputs"]["noise_seed"] = sd
+    src = ref_image(ref)
+    wf[N["ref"][0]]["inputs"]["image"] = upload(src)
+    wf[N["save"][0]]["inputs"]["filename_prefix"] = "vmskill/" + n
+    out = os.path.join(dst(), n + suf + ".mp4")
+    print("[%d/%d] 影片 %s  参考图（%s）  %dx%d  %d 帧≈%.1f 秒  8 步 HD  seed=%d"
+          % (i, tot, n, ref, w, h, fr, fr / 24.0, sd))
+    sec, peak = run(key, wf, out, n)
+    vw, vh, dur = probe(out)
+    cs = cuts(out)
+    log(dict(kind="video", name=n, model="MiniMax H3 r2v (Pika 8-step HD)", license="MiniMax H3 community（署名＋AI 披露）",
+             mode="r2v", ref=os.path.basename(src), steps=8, size=[vw, vh], secs=secs, frames=fr, dur=round(dur, 2),
+             seed=sd, prompt=p, out=os.path.basename(out), sec=round(sec), peak=peak, cuts=cs))
+    print("   存 %s  %sx%s %.2fs（%.0f 秒，%s）" % (os.path.basename(out), vw, vh, dur, sec, _peak_txt(peak)))
+    if cs:
+        print("   !! 第 %s 秒有硬切。看帧条（strip %s），换种子重出" % ("、".join("%g" % t for t in cs), n))
+
+
 def cmd_video(names, res, turbo, seed):
     _, _, rows = vbrief()
     suf = "" if res == 768 else "_%d" % res
@@ -706,6 +764,9 @@ def cmd_video(names, res, turbo, seed):
     say_eta(sum(eta("video", res, rows[n][1]) for n in todo) + COLD, len(todo))
     for i, n in enumerate(todo, 1):
         ff, secs, _ = rows[n]
+        if ff and ff.startswith("@"):            # @角色名＝参考图生影片（素材/角色/<角色名>.png）
+            _r2v(n, ff[1:], secs, w, h, seed, i, len(todo), suf)
+            continue
         key = "h3_i2v" if ff else "h3_t2v"
         src = _first_frame(ff, w, h) if ff else None
         wf = load_wf(key)
@@ -763,6 +824,49 @@ def _fit_vf(w, h, tw, th):
     return "scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d,setsar=1" % (tw, th, tw, th)
 
 
+FVSR_ROOT = os.environ.get("FLASHVSR_ROOT", r"D:\AI\FlashVSR_Plus")
+
+
+def _fvsr(n, src, w, h, tw, th, out):
+    """FlashVSR+ Base tc2（不走 ComfyUI，11-19 起的默认放大）。模型宽高要 128 的倍数：16:9 / 9:16 出 2048×1152 /
+    1152×2048，再 lanczos 缩到目标。进模型前先按目标比例居中裁（480×864 → 486×864），不拉伸。带原片声音。"""
+    py = os.path.join(FVSR_ROOT, ".venv", "Scripts", "python.exe")
+    if not os.path.exists(py):
+        sys.exit("!!! 找不到 FlashVSR+（%s）；设 FLASHVSR_ROOT，或改用 --seedvr2 / --lanczos" % py)
+    if abs(tw * 9 - th * 16) > 2 and abs(tw * 16 - th * 9) > 2:
+        sys.exit("!!! --fvsr 只做 16:9 / 9:16（模型宽高要 128 的倍数），%dx%d 改用 --seedvr2" % (tw, th))
+    mw, mh = (2048, 1152) if tw > th else (1152, 2048)
+    if w * th > h * tw:                                  # 源更宽：裁宽
+        cw, ch = int(round(h * tw / float(th) / 2)) * 2, h
+    else:
+        cw, ch = w, int(round(w * th / float(tw) / 2)) * 2
+    try:
+        _req("/free", {"unload_models": True, "free_memory": True})   # 和 ComfyUI 抢显存
+        if os.path.exists(STATE):
+            os.remove(STATE)
+        time.sleep(3)
+    except Exception:
+        pass
+    work = os.path.join(dst(), "_fvsr_work")
+    os.makedirs(work, exist_ok=True)
+    inp, raw = os.path.join(work, n + "_in.mp4"), os.path.join(work, n + "_fv.mp4")
+    print("upscale %s  %sx%s → 裁 %dx%d → FlashVSR+ %dx%d → %dx%d" % (n, w, h, cw, ch, mw, mh, tw, th))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-an", "-vf", "crop=%d:%d,setsar=1" % (cw, ch),
+                    "-c:v", "libx264", "-crf", "10", "-preset", "fast", "-pix_fmt", "yuv420p", inp], check=True)
+    subprocess.run([py, "-m", "inference.run_stream", "--input", inp, "--mode", "base", "--output", raw,
+                    "--height", str(mh), "--width", str(mw), "--attn-kernel", "triton_block_sparse",
+                    "--temporal-compression", "2"], cwd=FVSR_ROOT, check=True,
+                   env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1"))
+    _keep_old(out)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-i", src, "-map", "0:v", "-map", "1:a?",
+                    "-vf", "scale=%d:%d:flags=lanczos,setsar=1" % (tw, th), "-shortest",
+                    "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "192k", out], check=True)
+    for f in (inp, raw):
+        if os.path.exists(f):
+            os.remove(f)
+
+
 def cmd_upscale(names, how, to):
     srcs = []
     for n in names:
@@ -787,6 +891,9 @@ def cmd_upscale(names, how, to):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vf", _fit_vf(w, h, tw, th),
                             "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-pix_fmt", "yuv420p",
                             "-c:a", "aac", "-b:a", "192k", out], check=True)
+            peak = None
+        elif how == "fvsr":
+            _fvsr(n, src, w, h, tw, th, out)
             peak = None
         else:
             wf = load_wf("seedvr2")
@@ -1147,6 +1254,7 @@ def main():
     ap.add_argument("--res", type=int, default=480, choices=(480, 768))   # 10-21 盲比 1:1，768p 改成点名才出
     ap.add_argument("--seedvr2", action="store_const", const="seedvr2", dest="how")
     ap.add_argument("--lanczos", action="store_const", const="lanczos", dest="how")
+    ap.add_argument("--fvsr", action="store_const", const="fvsr", dest="how")   # FlashVSR+ Base tc2（影片）
     ap.add_argument("--to")
     ap.add_argument("--image", action="store_true")      # upscale 静帧（默认 SeedVR2 到 4K）
     ap.add_argument("--style")

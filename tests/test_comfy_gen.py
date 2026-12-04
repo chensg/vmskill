@@ -56,6 +56,7 @@ BRIEF = """# 测试任务书
 |---|---|---|---|
 | ▶01_船 | 01_船 | 6 | 潛水員向後翻身落水。 |
 | ▶03_空 | - | 5 | 海鷗飛過。 |
+| ▶04_看你 | @甲 | 8 | Use <Picture 1> as the subject reference. 她看著鏡頭。 |
 """
 
 
@@ -246,6 +247,26 @@ def main():
     ok(ks == [("qwen2512", True), ("h3_i2v", None)], "首幀没出 → 先补 4 步版再出影片（实际 %s）" % ks)
     ff = [r for r in cg.logs() if r.get("role") == "first_frame"]
     ok(ff and ff[-1]["steps"] == 4, "补的首帧在日志里标 role=first_frame、4 步")
+
+    print("== 参考图生影片（名句片：首幀写 @角色名）")
+    ok(raises(lambda: cg.cmd_video(["04_看你"], 480, False, None)) is not None, "素材/角色/甲.png 不在 → 拦，说缺哪张")
+    rd = os.path.join(os.path.dirname(cg.dst()), "角色")
+    os.makedirs(rd, exist_ok=True)
+    ffmpeg_color(os.path.join(rd, "甲.png"), 90, 160)
+    cg.cmd_video(["04_看你"], 480, False, 7)
+    key, wf, out = sent[-1]
+    N = cg.NODES["h3_r2v"]
+    g = wf[N["gen"][0]]["inputs"]
+    ok(key == "h3_r2v", "@角色 → 参考图生影片（实际 %s）" % key)
+    ok((g["width"], g["height"]) == (480, 864) and g["length"] == 192, "竖版 480×864、8 秒＝192 帧（17k+5）（实际 %sx%s %s）"
+       % (g["width"], g["height"], g["length"]))
+    ok(wf[N["ref"][0]]["inputs"]["image"] == "up_甲.png" and wf[N["seed"][0]]["inputs"]["noise_seed"] == 7,
+       "参考图上传进 LoadImage、种子照给")
+    ok("<Picture 1>" in g["prompt"] and "她看著鏡頭" in g["prompt"], "提示词＝固定开头＋动作句＋固定结尾")
+    ok(out.endswith("04_看你_480.mp4"), "出 _480.mp4")
+    ok(all((f - 5) % 17 == 0 and 124 <= f <= 362 for f in (cg.r2v_frames(s) for s in (1, 5.2, 8, 12.9, 15, 30))),
+       "r2v_frames 永远是 17k+5、在 124~362 之间")
+    ok(any(r.get("mode") == "r2v" and r.get("ref") == "甲.png" for r in cg.logs()), "记进 comfy_log：mode=r2v、参考图名")
 
     print("== 切镜 / 帧条 / 记录")
     cut = os.path.join(d, "cut.mp4")
