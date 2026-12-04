@@ -49,12 +49,19 @@ def split_words(txt, n):
     return screens
 
 
+def max_db(path):
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-af", "volumedetect", "-f", "null", "-"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    m = re.search(r"max_volume: (-?[\d.]+) dB", out)
+    return float(m.group(1)) if m else 0.0
+
+
 def asr_words(model, path):
     import numpy as np
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
                          capture_output=True, check=True).stdout
     pad = np.zeros(PAD * 16000, dtype=np.float32)
-    # 两秒以下的短句 whisper 常常一个词都不出（12-04 试点 1 的 1.6 秒「his and mine are the same」）：前后垫一秒静音再量
+    # 短句前后垫一秒静音再量（保险）。12-04 试点 1 那条一个词都没出，真因是切坏了、整条静音 —— 见 main() 里的静音检查
     audio = np.concatenate([pad, np.frombuffer(pcm, dtype=np.float32), pad])
     segs, _ = model.transcribe(audio, language="en", word_timestamps=True, beam_size=5, vad_filter=False)
     return [(w.word.strip(), max(0.0, float(w.start) - PAD), float(w.end) - PAD) for s in segs for w in (s.words or [])]
@@ -103,6 +110,10 @@ def main():
         screens = [c.split() for c in txt.split(CUE) if c.strip()] if CUE in txt else split_words(txt, a.words)
         if not os.path.exists(path):
             print("!! 没有 %s，跳过" % path); continue
+        peak = max_db(path)
+        if peak < -60:
+            print("!! %s 是静音（峰值 %.0f dB）：切旁白时滤镜时间没对上？（ffmpeg 把 -ss 放在 -i 后面，afade 的 st 按原片时间算）"
+                  % (n["vo"], peak)); continue
         heard = asr_words(model, path)
         said = " ".join(w for w, _, _ in heard)
         miss = [w for w in (norm(x) for x in txt.replace(CUE, " ").split()) if w and w not in {norm(h) for h, _, _ in heard}]

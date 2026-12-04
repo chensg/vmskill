@@ -89,7 +89,11 @@ heard = [("his", 0.05, 0.2), ("and", 0.2, 0.4), ("mine", 0.4, 0.6), ("are", 0.62
 o = cw.align([["his", "and", "mine"], ["are", "the", "same."]], heard)
 ok(o == [0.0, 0.57] and all(type(x) is float for x in o), "每屏起点＝该屏第一个词相对首词的时间，打印成普通 float（%r）" % (o,))
 src = open(os.path.join(SCRIPTS, "cue_words.py"), encoding="utf-8").read()
-ok("PAD" in src and "np.concatenate" in src, "短句前后垫静音再转写（1.6 秒的句子 whisper 会一个词都不出）")
+ok("PAD" in src and "np.concatenate" in src, "短句前后垫静音再转写")
+sil = os.path.join(tempfile.mkdtemp(), "s.mp3")
+import subprocess as _sp
+_sp.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "1.5", sil], check=True)
+ok(cw.max_db(sil) < -60, "整条静音的旁白量得出来（12-04 切坏的 VO_02 就是 -91 dB）")
 
 print("\n%s" % ("全过" if not FAILS else "失败 %d 条" % len(FAILS)))
 sys.exit(1 if FAILS else 0)
