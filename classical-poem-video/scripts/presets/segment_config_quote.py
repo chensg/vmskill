@@ -64,7 +64,7 @@ SFX = []                                     # 引擎不混影片原声（H3 会
 PREP = (2160, 3840)
 XFADE = 0.35
 TAIL = 1.2
-FADE_IN, FADE_OUT = 0.0, 1.0
+FADE_IN, FADE_OUT = 0.1, 1.0                 # 引擎要求第一段有淡入；0.1 秒看不出黑场
 VIGNETTE = "vignette=PI/5"
 GRADE = ""
 MOTION = "kenburns"
@@ -81,9 +81,9 @@ CLIPS = [
 ]
 for c in CLIPS:
     c.setdefault("zoom", 1.00); c.setdefault("cx", 0.50); c.setdefault("cy", 0.50); c.setdefault("tweak", "")
-# 没有旁白的镜要写 dur（秒）；xf 是这一镜转到下一镜的溶解，钩子后硬切
+# 没有旁白的镜要写 dur（秒）；xf 是这一镜转到下一镜的溶解，钩子后 0.12 近乎硬切（引擎不收 0）
 SHOTS = [
-    # dict(dur=2.0, xf=0.0),
+    # dict(dur=2.0, xf=0.12),    # 钩子后近乎硬切（xf 必须 > 0）
     # dict(dur=3.0),
     # dict(),
     # dict(),

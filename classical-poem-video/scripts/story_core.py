@@ -1407,8 +1407,11 @@ def selftest_langs():
     这台机器上有没有英文配音文件，否则它会在没有文件的机器上"通过"。
     最后一条造的是竖版独有的那个危险配置：**烧录字幕 + 两种语言**。
     """
-    global LANGS, NARR, SUB_MODE, vo_durs, _VO
-    keep = (LANGS, NARR, SUB_MODE, vo_durs, _VO)
+    global LANGS, NARR, SUB_MODE, vo_durs, _VO, DEFAULT_LANG
+    keep = (LANGS, NARR, SUB_MODE, vo_durs, _VO, DEFAULT_LANG)
+    # 造的样本是「中文主轨＋英文副轨」：英文单语的片子（DEFAULT_LANG="en"，第二频道、名句片）也要按中文主轨来造，
+    # 否则 zh 被当成副轨、每条都「没写中文」，合规样本误报（12-04 名句片试点 1）
+    DEFAULT_LANG = "zh"
     base = [
         dict(vo="T1", shot=1, est=3.0, txt="第一句。", en="First line."),
         dict(vo="T2", shot=1, est=3.0, txt="第二句。", en="Second line."),
@@ -1441,7 +1444,7 @@ def selftest_langs():
     now = count(base, fit)
     SUB_MODE = "burn"                      # 竖版独有：烧录 + 双语 = 中文字压在英文轨上
     mode_bad = len(check_mode())
-    LANGS, NARR, SUB_MODE, vo_durs, _VO = keep
+    LANGS, NARR, SUB_MODE, vo_durs, _VO, DEFAULT_LANG = keep
     ok = True
     for name, c in results:
         print("回归自测: %s → 报警 %d 条 —— %s"
