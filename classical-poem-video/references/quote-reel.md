@@ -48,12 +48,13 @@ CLIPS 写 `dict(video="生成/<档名>_1080.mp4", ss=0.3, to="full")`。镜头�
 - 开头必须是 `Use <Picture 1> as the subject reference for her face and hair: the same …`，没有 `<Picture 1>` 脚本会提醒。
 - 换衣服要明说 **`but she is NOT wearing a red dress now`**，否则她会穿回参考图的红裙。
 - 写「late twenties」：一眼看出是成年女性，不要幼态。
+- **服装写在每一镜的動作句里，不写进「影片固定開頭」**：12-04 试点 1 把整套旗袍写在开头，眼睛特写那镜连出两次全身（改特写措辞没用）；挪走后第三次就是满屏的脸。特写镜干脆不写服装，并写明 `we cannot see her neck, shoulders or body`。
 - 一个镜头只做一件事；镜头运动写死（`the camera stays still` / `slow push-in`），H3 自己会乱推。
 - 固定结尾写 `She does not speak, her lips stay closed`：**声音全走旁白**（下一节），影片里她不开口。
 - 暗场景（雨夜）给足光源：霓虹、路灯、橱窗；白上加白（雪落在亮天上）会看不见，给深色背景衬。
 
 **2026-12-04 实测**（茶与雪两版）：
-- 480×832、192 帧约 7 分半，311 帧约 8 分钟（含加载）；8 步 HD，帧数 17k+5（`r2v_frames()` 按秒数算）。
+- 480×832、192 帧约 7 分半，311 帧约 8 分钟（冷启动含加载）；模型热着连跑，141~175 帧每镜 2~2.5 分钟；8 步 HD，帧数 17k+5（`r2v_frames()` 按秒数算）。
 - 脸跟参考图很稳；衣服、场景照提示词换。
 - 让她原生说英文：一次整句对（seed 7），三次丢词（11、21、33），还会**自己编台词**。所以不用原生台词。
 - 影片自带的声音先过 faster-whisper，听出有人声就整条静音；引擎本来也不混影片原声。

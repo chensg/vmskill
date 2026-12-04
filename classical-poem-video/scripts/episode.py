@@ -275,11 +275,11 @@ QUOTE_DOCS = {
                      "> `python comfy_gen.py video` 出 480p → `strip <档名>` 看帧条 → `upscale <档名> --fvsr` 到 1080×1920。\n\n"
                      "## 影片固定開頭\n\n> Use <Picture 1> as the subject reference for her face and hair: the same beautiful East Asian "
                      "woman in her late twenties, same face, red lips, gold hoop earrings, but she is NOT wearing a red dress now. "
-                     "填：服装. 填：场景与光. Vertical cinematic shot, shallow depth of field, film grain.\n\n"
+                     "填：场景与光（服装别写在这里，写进每一镜：写在开头会逼 H3 出全身）. Vertical cinematic shot, shallow depth of field, film grain.\n\n"
                      "## 影片固定結尾\n\n> One single continuous shot with no cut. Slow, small, continuous movements. "
                      "She does not speak, her lips stay closed. No text, no subtitles, no logo. Only soft ambience, no music.\n\n"
                      "| 影片 | 首幀 | 秒 | 動作句 |\n|---|---|---|---|\n"
-                     "| ▶01_填 | @填角色名 | 8 | 填：一个镜头只做一件事 |\n",
+                     "| ▶01_填 | @填角色名 | 8 | 填：景别＋服装（特写镜不写服装）＋一个动作 |\n",
 }
 
 
