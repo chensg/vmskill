@@ -5,6 +5,7 @@
   python publish.py check 发布文案.md # 量每个平台的标题会被切在哪儿
   python publish.py check 发布文案.md --mono   # 只有中文的老片子用这个
   python publish.py check 发布文案.md --en-only   # 只出英文的片子（第二频道）：只量 YouTube (EN) 那一块
+  python publish.py check 发布文案.md --reel      # 名句片：只量 ## TikTok 和 ## Instagram 两块，不要 YouTube 关键词
   python publish.py check 发布文案.md --found  # IMG_SOURCE='found'：验来源授权，不验 AI 声明
   python publish.py limits           # 打印当前配置的各平台长度
 
@@ -51,8 +52,12 @@ PLATFORMS = [
     # YouTube 的多语言标题/简介：中英各填一份，观众切到英文音轨时看到的是这一份。
     # hard 还是 100 个字符（平台按字符算，和语言无关），但 feed 里英文能显示得多些。
     ("YouTube (EN)", 100,   70,  5000,  None, "英文标题，配英文音轨；hard 仍是 100 字符", "en"),
+    # 名句片（--reel）：TikTok / Instagram Reels 没有独立的标题栏 —— 『标题』就是说明的第一行，
+    # feed 里只露出前一两行。hard 给的是整条说明的上限。
+    ("TikTok",       4000,   70,  4000,  None, "说明第一行当标题；feed 约露两行", "reel"),
+    ("Instagram",    2200,  125,  2200,     5, "说明第一行当标题；#话题每帖最多 5 个（2025-12 起）", "reel"),
 ]
-UNVERIFIED = {"抖音", "YouTube (EN)"}   # 没在真机上比过的，报告里会标出来
+UNVERIFIED = {"抖音", "YouTube (EN)", "TikTok", "Instagram"}   # 没在真机上比过的，报告里会标出来
 
 # YouTube 的 tags（关键词）字段。**不是描述里的 #hashtag。**
 #   - 总长按 `a, b, c` 拼起来算，上限 500 字符。**超了是整条丢掉，不是截断**
@@ -189,8 +194,9 @@ def internal_terms(path):
     return hits
 
 
-def check(path, bilingual=True, found=False, en_only=False):
+def check(path, bilingual=True, found=False, en_only=False, reel=False):
     """bilingual=False 时跳过英文那些块（只有中文的老片子）。
+    reel=True：名句片，只量 TikTok / Instagram 两块，不要 YouTube 关键词，AI 声明只要英文的。
 
     **默认要求双语**：从"每支片子都出中英双音轨"那天起，只有中文标题的
     发布文案就是漏了一半 —— 而漏掉的那一半恰恰是给听英文轨的人看的。
@@ -200,20 +206,25 @@ def check(path, bilingual=True, found=False, en_only=False):
     data = parse(path)
     limit = {p[0]: p for p in PLATFORMS}
     bad, warn, counted = [], [], 0
-    plats = [p for p in PLATFORMS if (p[6] == "en") if en_only] or [p for p in PLATFORMS if bilingual or p[6] == "zh"]
+    if reel:
+        plats = [p for p in PLATFORMS if p[6] == "reel"]
+    else:
+        plats = [p for p in PLATFORMS if (p[6] == "en") if en_only] or \
+                [p for p in PLATFORMS if p[6] != "reel" and (bilingual or p[6] == "zh")]
 
     print("")
-    print("=== 标题会被切在哪儿%s ===" % ("（--en-only：只看英文块）" if en_only else "" if bilingual else "（--mono：只看中文块）"))
+    print("=== 标题会被切在哪儿%s ===" % ("（--reel：TikTok / Instagram）" if reel else "（--en-only：只看英文块）" if en_only
+                                     else "" if bilingual else "（--mono：只看中文块）"))
     for name, _, _, _, _, _, lang in plats:
         d = data.get(name)
         if not d:
-            (bad if lang == "en" else warn).append(
+            (bad if lang in ("en", "reel") else warn).append(
                 "%s：文档里没有这一块 —— 没量到，不算通过%s"
                 % (name, "。片子有英文音轨就必须有英文标题简介，"
                          "否则听英文的人根本找不到这支片子" if lang == "en" else ""))
             continue
         if not d["titles"]:
-            (bad if lang == "en" else warn).append(
+            (bad if lang in ("en", "reel") else warn).append(
                 "%s：这一块里一条『- 标题：』都没有 —— 没量到，不算通过" % name)
             continue
         hard, feed, body, tags, _ = limit[name][1:6]
@@ -233,7 +244,7 @@ def check(path, bilingual=True, found=False, en_only=False):
                 flag = "  ✓"
             # 英文块里混着中文 = 有一句忘了译。自己读的时候完全看不出来，
             # 因为两种语言你都读得懂 —— 只有量一遍才发现。
-            if lang == "en" and CJK.search(tt):
+            if lang in ("en", "reel") and CJK.search(tt):
                 bad.append("%s 的标题里还有中文：『%s』—— 这一块是给英文观众看的"
                            % (name, tt))
                 flag = "  << 还没译"
@@ -249,7 +260,9 @@ def check(path, bilingual=True, found=False, en_only=False):
     kw = parse_keywords(path)
     print("")
     print("=== YouTube 关键词（后台独立字段，不是描述里的 #hashtag）===")
-    if not kw:
+    if reel:
+        print("  名句片不发 YouTube，不查。")
+    elif not kw:
         bad.append("文档里没有『- 标签：』那一行 —— YouTube 的 tags 是独立于描述的一栏，"
                    "留空不报错也不少发字，只是白丢一个检索入口")
         print("  没有。**不算通过。**")
@@ -289,6 +302,10 @@ def check(path, bilingual=True, found=False, en_only=False):
         if bilingual and not re.search(r"Public domain|CC BY|Source[s]?:|Credits?:",
                                        text, re.I):
             bad.append("英文那一块没有素材来源/授权 —— 英文观众看不到中文那一段")
+    elif reel:
+        # 名句片只有英文观众；TikTok 写实 AI 内容还要在发布页勾 AI 标签（文案里提醒，查不了）
+        if not re.search(r"AI[- ]?generated|generated (?:by|with) AI", text, re.I):
+            bad.append("全文没有一句英文的 AI 生成声明（Visuals are AI-generated …）")
     else:
         if not re.search(r"AI\s*生成|人工智能生成|AIGC", text):
             bad.append("全文没有一句『画面为 AI 生成』—— 画面是 AI 生成的，多个平台要求标注")
@@ -568,9 +585,9 @@ if __name__ == "__main__":
         print(TEMPLATE % (sys.argv[2] if len(sys.argv) > 2 else "片名"))
     elif what == "check":
         if len(sys.argv) < 3:
-            sys.exit("用法: python publish.py check 发布文案.md [--mono | --en-only] [--found]")
+            sys.exit("用法: python publish.py check 发布文案.md [--mono | --en-only | --reel] [--found]")
         sys.exit(0 if check(sys.argv[2], "--mono" not in sys.argv,
-                            "--found" in sys.argv, "--en-only" in sys.argv) else 1)
+                            "--found" in sys.argv, "--en-only" in sys.argv, "--reel" in sys.argv) else 1)
     elif what == "selftest":
         sys.exit(0 if selftest() else 1)
     else:

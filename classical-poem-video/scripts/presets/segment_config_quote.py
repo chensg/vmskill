@@ -91,6 +91,10 @@ SHOTS = [
 STATIC_SHOTS = set()
 
 # ---- 封面：平台自己截帧，封面只做一张备用 ----
+# 不写 COVER_TEXT，引擎会把占位的「English Title / Second Line」烧上去（试点 1 就这样出过一张）。
+# 名句上半句压在衣服上（暗、干净），脸留空；cover 跑完会量对比度
+COVER_TEXT = {"en": dict(lines=[("填：名句上半句", 84, 1200), ("填：接着半句…", 84, 1310)],
+                         sub=("— 填：作者", 48, 1430))}
 COVER_POLARITY = None
 COVER_HEAVY = True
 

@@ -527,7 +527,8 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
         found = any(c.get("CREDITS") for _, c in cfgs)
         chk = os.path.join(HERE, "publish.py")
         if os.path.isfile(chk):
-            r = subprocess.run([sys.executable, chk, "check", pub] + (["--en-only"] if en_only else ["--mono"] if mono else [])
+            r = subprocess.run([sys.executable, chk, "check", pub]
+                               + (["--reel"] if kind == "quote" else ["--en-only"] if en_only else ["--mono"] if mono else [])
                                + (["--found"] if found else []),
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
             tail = " / ".join(l.strip() for l in (r.stdout + r.stderr).splitlines() if l.strip())[-300:]
