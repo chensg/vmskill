@@ -79,5 +79,17 @@ finally:
     os.chdir(ROOT)
     shutil.rmtree(tmp, ignore_errors=True)
 
+# ---- cue_words.py（量逐词时间的工具）：纯函数部分，不跑 whisper ----
+print("cue_words.py")
+cw = load(os.path.join(SCRIPTS, "cue_words.py"), "cue_words_t")
+s = cw.split_words("Whatever our souls are made of,", 3)
+ok(s == [["Whatever", "our", "souls"], ["are", "made", "of,"]], "按 3 词一屏分（%s）" % s)
+ok(cw.split_words("his and mine are the same.", 3) == [["his", "and", "mine"], ["are", "the", "same."]], "第二句也是两屏")
+heard = [("his", 0.05, 0.2), ("and", 0.2, 0.4), ("mine", 0.4, 0.6), ("are", 0.62, 0.8), ("the", 0.8, 0.9), ("same.", 0.9, 1.2)]
+o = cw.align([["his", "and", "mine"], ["are", "the", "same."]], heard)
+ok(o == [0.0, 0.57] and all(type(x) is float for x in o), "每屏起点＝该屏第一个词相对首词的时间，打印成普通 float（%r）" % (o,))
+src = open(os.path.join(SCRIPTS, "cue_words.py"), encoding="utf-8").read()
+ok("PAD" in src and "np.concatenate" in src, "短句前后垫静音再转写（1.6 秒的句子 whisper 会一个词都不出）")
+
 print("\n%s" % ("全过" if not FAILS else "失败 %d 条" % len(FAILS)))
 sys.exit(1 if FAILS else 0)

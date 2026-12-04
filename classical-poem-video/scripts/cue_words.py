@@ -19,6 +19,7 @@ for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8")
 CUE = "‖"
+PAD = 1                     # 秒
 
 
 def literal(path, name):
@@ -52,9 +53,11 @@ def asr_words(model, path):
     import numpy as np
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
                          capture_output=True, check=True).stdout
-    audio = np.frombuffer(pcm, dtype=np.float32)
+    pad = np.zeros(PAD * 16000, dtype=np.float32)
+    # 两秒以下的短句 whisper 常常一个词都不出（12-04 试点 1 的 1.6 秒「his and mine are the same」）：前后垫一秒静音再量
+    audio = np.concatenate([pad, np.frombuffer(pcm, dtype=np.float32), pad])
     segs, _ = model.transcribe(audio, language="en", word_timestamps=True, beam_size=5, vad_filter=False)
-    return [(w.word.strip(), w.start, w.end) for s in segs for w in (s.words or [])]
+    return [(w.word.strip(), max(0.0, float(w.start) - PAD), float(w.end) - PAD) for s in segs for w in (s.words or [])]
 
 
 def align(screens, heard):
@@ -71,9 +74,9 @@ def align(screens, heard):
             if hn[jj] == target or (target and hn[jj].startswith(target[:4])):
                 hit = jj; break
         if hit is not None:
-            offs.append(round(heard[hit][1] - t0, 2)); j = hit + 1
+            offs.append(round(float(heard[hit][1] - t0), 2)); j = hit + 1
         else:
-            offs.append(round((t_end - t0) * k / max(1, total), 2))
+            offs.append(round(float((t_end - t0) * k / max(1, total)), 2))
         k += len(s)
     offs[0] = 0.0
     return offs
