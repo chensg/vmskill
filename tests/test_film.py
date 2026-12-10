@@ -144,7 +144,20 @@ def build(tmp):
     return p
 
 
+def check_board_text():
+    """12-10 蒲松龄：引文板／詩卡／「上字：」原来只写在说明里，成片九张板是空底。"""
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("film_mod", FILM); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    bt = m.board_text
+    ok(bt("引文板：君勿須復爾　倘命應通顯　今已台閣矣。") == ["君勿須復爾", "倘命應通顯", "今已台閣矣"], "引文板：按全角空格分行")
+    ok(bt("詩卡：料應厭作人間語　愛聽秋墳鬼唱詩。") == ["料應厭作人間語", "愛聽秋墳鬼唱詩"], "詩卡：分行")
+    ok(bt("底片是影片：號舍的燈火搖動、壓暗，上字：蒲松齡。") == ["蒲松齡"], "上字：取冒号后")
+    ok(bt("片尾：月下黑樹林，壓暗；上字：知我者，其在青林黑塞間乎。") == ["知我者", "其在青林黑塞間乎"], "上字：按逗号分行")
+    ok(bt("章節卡：第二章　三間老屋（底圖：雪）。") is None and bt("一張圖慢推。") is None, "别的卡不取字")
+
+
 def main():
+    check_board_text()
     tmp = tempfile.mkdtemp(prefix="film_")
     try:
         p = build(tmp)

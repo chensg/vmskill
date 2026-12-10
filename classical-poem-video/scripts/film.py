@@ -57,6 +57,7 @@ DEFAULTS = dict(
     SR=48000, FPS=24, W=1920, H=1080,
     GAP=0.7, CARD=3.0, ENDHOLD=5.0,   # 镜间、无旁白的卡停几秒、全片末镜停几秒
     TAIL=0.0,                         # 末镜之后再留白几秒
+    FADE_OUT=0.0,                     # 全片末尾淡出到黑几秒（12-07 补：原来不在 DEFAULTS 里，配置写了被静默丢掉）
     MUS_DIR="素材/配乐", MUS_PREFIX="MM", SKIP=5.0, NO_MUSIC=False,
     VO_LUFS=-16, MUS_DB=-24, AMB_DB=-32,
     FINAL_LUFS=-15.0,                 # 混完整体量一次、加一个固定增益到这个数；None = 不归一
@@ -180,6 +181,20 @@ def read_shots():
     return shots
 
 
+def board_text(desc):
+    """卡的说明里要上屏的字：「上字：甲，乙」→ [甲, 乙]；「引文板：甲　乙。」/「詩卡：…」→ 按全角空格分行。没有就 None。"""
+    m = re.search(r"上字：([^；（(]+)", desc)
+    if m:
+        txt, sep = m.group(1), r"[，、]"
+    else:
+        m = re.match(r"(?:引文板|詩卡|诗卡)：([^（(]+)", desc)
+        if not m:
+            return None
+        txt, sep = m.group(1), "　"
+    lines = [x.strip() for x in re.split(sep, txt.strip().rstrip("。．.").strip()) if x.strip()]
+    return lines or None
+
+
 def timeline(shots, need_audio=True):
     """排全片。返回 SimpleNamespace：total / spans / subs / centers / poems / chapters / segspan / audio / info / items。"""
     T = types.SimpleNamespace(audio=[], subs=[], centers=[], poems=[], spans=[], chapters=[], segspan={}, info=[], items=[])
@@ -232,6 +247,13 @@ def timeline(shots, need_audio=True):
                     cols += [c for c in re.split(r"[，。、；：！？]", q) if c]
                 if cols:
                     T.poems.append((first, t - 0.2, cols))
+        # 12-10 蒲松龄：引文板／詩卡（『』引语、没旁白的板）和「上字：」只写在说明里，原来没有一条路把字放上屏 ——
+        # 只有 ＋[詩] 和「字卡」会上字，九张板成片里是空底。没标 [詩]、也还没上大字的卡，从说明里取字。
+        if s["tag"].startswith("卡") and not s["poem"] and not any(c[0] == start for c in T.centers):
+            board = board_text(s["desc"])
+            if board:
+                fs = 110 if len(board) == 1 and len(board[0]) <= 4 else 76
+                T.centers.append((start, t, f"{{\\fs{fs}}}" + "\\N".join(board)))
         T.spans.append((s, start, t))
         T.info.append((start, t, f"{s['chapter']}｜鏡 {s['n']}　[{s['tag']}]{'＋[詩]' if s['poem'] else ''}", s["desc"]))
         T.segspan.setdefault(s["seg"], [start, t])[1] = t
@@ -605,7 +627,8 @@ def plan(s, T):
     if n in C.CARD_BG:
         sp = C.CARD_BG[n]
         return "卡底 " + sp[0], spec_sources(sp), lambda D, fv, fa: "卡底：" + render_spec(sp, D, fv, fa, C.DIM_CARD)
-    if s["tag"] == "推" and os.path.exists(still):
+    # 12-07：[生] 镜影片退回（船自己走、硬切等）就退到首帧图慢推，不必改稿子的标记
+    if (s["tag"] == "推" or s["tag"].startswith("生")) and os.path.exists(still):
         def go(D, fv, fa):
             wtr = Writer(fv); r_kb(wtr, D, still, (0.5, 0.5, 1.0), (0.5, 0.5, 1 / 1.06)); wtr.close(); silent(fa, D)
             return os.path.basename(still) + " 慢推"
@@ -896,7 +919,11 @@ def cmd_render(T, out, part=None, allow_missing=False):
         write_chapters(os.path.join(out, name + "_章节时间码.txt"), T.chapters)
     final = os.path.join(out, name + ".mp4")
     os.chdir(tmp)
-    run(["-i", tag + "_v.mp4", "-i", tag + "_mix.m4a", "-vf", "ass=%s.ass" % tag, "-c:v", "libx264", "-preset", "slow", "-crf", "18",
+    vf = "ass=%s.ass" % tag
+    fo = getattr(C, "FADE_OUT", 0)                     # 全片末尾淡出到黑（秒）；分部预览不淡
+    if part is None and fo:
+        vf += ",fade=t=out:st=%.2f:d=%.2f" % (t1 - t0 - fo, fo)
+    run(["-i", tag + "_v.mp4", "-i", tag + "_mix.m4a", "-vf", vf, "-c:v", "libx264", "-preset", "slow", "-crf", "18",
          "-pix_fmt", "yuv420p", "-c:a", "copy", "-shortest", "-movflags", "+faststart", final])
     print("FINAL_DONE →" if part is None else "PART_DONE →", final)
 
