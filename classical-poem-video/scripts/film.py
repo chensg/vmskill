@@ -23,6 +23,8 @@
             正文取 BODY[0] 到 BODY[1] 之间。无旁白的镜是卡：说明里有「片名卡」「章節卡」的出正中大字。
   旁白      <项目>/vo_lines.json：[{id, shot, txt, subs:[…]}]；音频 build/vo/<id>.mp3。时间轴归中文旁白。
   画面      [生…] → 素材/影片/<前缀><镜号>.mp4（CLIPS 可给一镜多条）；[推] → 静帧慢推；
+            [主持] → 素材/影片/H<镜号>.mp4（对口型片，longfilm/anyflow.py host 出）：不放慢、不带原声，
+            check / final 会拿影片里的声音和现在的旁白逐段比，旁白重录过就报（references/virtual-host.md）；
             其余查 SPEC（kb / page / route / labels / clips / seq / quote）和 CARD_BG（卡的底图，压暗）。
   成品      成片/_tmp_final/NNN.mp4 + .wav + .key；.key 是这一镜的指纹，配方或源文件变了才重渲。
   配乐      素材/配乐/<前缀>_段N_k.mp3，每段接起来（不够长循环），段间 3 秒交叉，被旁白侧链压。
@@ -38,7 +40,7 @@ import sys
 import types
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 Image.MAX_IMAGE_PIXELS = None
 for _s in (sys.stdout, sys.stderr):        # stderr 也转：sys.exit("中文") 走它
@@ -69,13 +71,29 @@ DEFAULTS = dict(
     LABEL_NOTE={},                    # labels 镜右下角的出处角注 {镜号: 文字}
     KAI=r"C:\Windows\Fonts\simkai.ttf", KAI_NAME="KaiTi", SUB_FONT="Microsoft JhengHei",
     CARD_EN={}, CHAPTER_EN={}, TEMPO_MAX=1.06, MARGIN=0.25,
+    OPEN_VIDEO=30.0,                  # 开头这么多秒里每一镜都要是会动的影片，check 点名不是的（用户 2026-12-18）；0 = 不查
+    # 虚拟主持人（references/virtual-host.md）
+    HOST_PREFIX="H", HOST_ZOOM={},    # {镜号: 1.10}：每次出镜裁得略不同，不像同一张图反复用
+    HOST_FOCUS=(0.66, 0.42),          # 放大时对准哪里（主持人坐画面右三分之一）
+    HOST_IMAGE=None, HOST_LOOK="", HOST_ACT={},     # anyflow.py host 用：定稿图、外貌一句、{镜号: 这一句的表情}
+    # 包装（燈下說故人 那一版）：烧录字幕、左上角两行小标签（出处／主持人名字）
+    BURN_SUBS=False, SUB_MAX=24, SUB_SIZE=60, SUB_Y=965, TAGS={}, TAG_SECS=4.0,
+    SAY_SUBS=[],                      # vo_table.py 用：[(原字, 同音字)]，只改念的文本，字幕不动
     OPEN_NAME=None,                   # 「冷開場」那段在简介章节里的名字：取它讲的那件事，如 "沙嶺的一夜"；英文写进 CHAPTER_EN
 )
 C = types.SimpleNamespace()
 CJK = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
 # 内部叫法：只在稿子和脚本里用，**不能出现在片子和对外发布的任何地方**（用户 2026-11-18）。
 # 原先简介章节第一条就是「0:00 冷開場 / Cold Open」，函可、吴兆骞、徐燦三支都是这样交出去的。
-INTERNAL = re.compile(r"冷[開开][場场]|cold[\s_-]*open", re.I)
+INTERNAL = re.compile(r"冷[開开][場场]|cold[\s_-]*open|對外名|对外名", re.I)
+# 开场那一章的章名（內部寫法）：「冷開場」「開場」「開場（對外名：天壇）」。12-22 補：孝莊稿寫的是最後一種，
+# 原來只認「冷開場」三個字，整個「開場（對外名：天壇）」會原樣進簡介的章節時間碼。
+OPENING = re.compile(r"^(?:冷)?[開开][場场](?:$|[\s（(])")
+OPEN_PUBLIC = re.compile(r"[對对]外名[：:]\s*([^）)]+)")
+# 稿子里给人看的标记，念出来或上了字幕就是事故（vo_table.py 会去掉；这里再拦一道，旁白表可能是手写的）
+MARKS = re.compile(r"【[^】]*】|〔|⚠|\*\*|＋\[|[（(](?:主持|[畫画]外)")
+HOST_MAX = 14.4                       # 一段对口型最长几秒的旁白：H3 一段上限 362 帧＝15.08 秒，扣掉前后留白
+HOST_CORR, HOST_LAG = 0.85, 0.08      # 对得上的实测 0.997 / 10ms；换了一条旁白 <0.5；语速改 2% 就掉到 0.77（12-22 校准）
 X264 = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p"]
 
 
@@ -154,15 +172,38 @@ def chunk(x, mx=24):
 
 
 # ---------------- 读稿、排时间轴 ----------------
+def body_text(src):
+    """讲述稿的正文。标记只认行首（稿头的说明里也会引用「## 冷開場」这几个字）。
+    BODY 没改过时，开头也认「## 開場」，结尾没有「片名候選」就认「人物與造型 / 來源與待核」。"""
+    def at(names, start=0):
+        hits = [m.start() for x in names for m in [re.compile(r"^" + re.escape(x), re.M).search(src, start)] if m]
+        return min(hits) if hits else None
+    a, b = C.BODY
+    std = (a, b) == DEFAULTS["BODY"]
+    i = at([a] + (["## 開場", "## 开场"] if std else []))
+    j = None if i is None else at([b], i + 1)
+    if i is not None and j is None and std:
+        j = at(["## 人物與造型", "## 來源與待核", "## 来源与待核"], i + 1)
+    if i is None or j is None:
+        die("讲述稿里找不到正文的起止标记 %s … %s" % (a, b))
+    return src[i:j]
+
+
 def read_shots():
-    src = io.open(P(C.SCRIPT), encoding="utf-8").read()
-    try:
-        body = src[src.index(C.BODY[0]):src.index(C.BODY[1])]
-    except ValueError:
-        die("讲述稿里找不到正文的起止标记 %s … %s" % C.BODY)
+    body = body_text(io.open(P(C.SCRIPT), encoding="utf-8").read())
     if not os.path.isfile(P(C.VO_LINES)):
         die("缺旁白表 %s —— 一句一条：[{\"id\": \"VO_001\", \"shot\": \"01\", \"txt\": 全句, \"subs\": [分好的字幕句…]}, …]" % P(C.VO_LINES))
-    vo = {v["shot"]: v for v in json.load(io.open(P(C.VO_LINES), encoding="utf-8"))}
+    rows = json.load(io.open(P(C.VO_LINES), encoding="utf-8"))
+    vo = {v["shot"]: v for v in rows}
+    # 一镜一条。原来同镜第二条静默盖掉第一条：孝莊镜 23 的故事那一段会整段消失，不报错（12-22）
+    dup = sorted({v["shot"] for v in rows if vo[v["shot"]] is not v})
+    if dup:
+        die("旁白表里这些镜有两条以上旁白：%s。一镜只收一条，后一条会把前一条盖掉 —— 合成一条（vo_table.py 会自动合），或者把镜拆开"
+            % "、".join(dup))
+    marked = [v["id"] for v in rows if MARKS.search("".join([v.get("txt", ""), v.get("say", "")] + list(v.get("subs", []))))]
+    if marked:
+        die("旁白表里还留着稿子的标记（【觀點 N】、（主持畫外…）、〔出处〕这类），会被念出来、也会上字幕：%s。用 vo_table.py 重出"
+            % "、".join(marked[:10]))
     shots, chap, seg = [], None, 0
     for ln in body.splitlines():
         if ln.startswith("## "):
@@ -226,7 +267,7 @@ def timeline(shots, need_audio=True):
             a = load(p)
             L = len(a) / C.SR
             s["secs"] = L
-            parts = [c for x in s["vo"]["subs"] for c in chunk(x)]
+            parts = [c for x in s["vo"]["subs"] for c in chunk(x, C.SUB_MAX)]
             wts = [len(CJK.findall(x)) or max(1, len(x)) for x in parts]   # 没有汉字（英文主轨）就按字符数
             acc, sub_t = t, []
             for x, k in zip(parts, wts):
@@ -278,10 +319,14 @@ def public_chapters(chapters, en=False):
     没写、或写出来的还是「冷開場 / Cold Open」，都算问题。"""
     out, bad = [], []
     for a, ch in chapters:
+        opening = bool(INTERNAL.search(ch) or OPENING.match(ch))
         if en:
-            nm = C.CHAPTER_EN.get(ch, ch.replace(chr(0x3000), " "))
+            nm = C.CHAPTER_EN.get(ch, "" if opening else ch.replace(chr(0x3000), " "))
+        elif opening:              # OPEN_NAME 优先；没写就用章名括号里的「對外名：X」
+            m = OPEN_PUBLIC.search(ch)
+            nm = C.OPEN_NAME or (m.group(1) if m else "")
         else:
-            nm = (C.OPEN_NAME or "") if INTERNAL.search(ch) else ch.replace(chr(0x3000), " ")
+            nm = ch.replace(chr(0x3000), " ")
         nm = (nm or "").strip()
         if not nm or INTERNAL.search(nm):
             if en:
@@ -332,6 +377,9 @@ def prep(src, boxes, limit=2.6):
     if s < 1:
         im = im.resize((int(im.width * s), int(im.height * s)), Image.LANCZOS)
     return im
+
+
+PUSH = ((0.46, 0.50, 1.00), (0.54, 0.50, 1 / 1.14))      # [推] 镜的起止框：推 14%＋横移。原来 1/1.06，「看起来很像静止的」（用户 12-18）
 
 
 def kb_frame(im, b):
@@ -462,21 +510,24 @@ def r_labels(w, D, src, b0, b1, items, note=None):
         w.put(fr)
 
 
-def r_clips(path_v, path_a, D, clips, dim=1.0):
-    """影片镜：几条接起来，短了先放慢（最多 15%）再定格；带原片的环境声。返回放慢到的倍率。"""
+def r_clips(path_v, path_a, D, clips, dim=1.0, slow=True, zoom=1.0, focus=(0.5, 0.5)):
+    """影片镜：几条接起来，短了先放慢（最多 15%）再定格；带原片的环境声。返回放慢到的倍率。
+    slow=False：绝不放慢（对口型片，放慢 1% 嘴型就错位），短的那一点停在最后一帧。zoom / focus：放大裁切。"""
     n = len(clips)
     ins = sum((["-i", c] if isinstance(c, str) else ["-ss", f"{float(c[1]):.3f}", "-t", f"{clip_dur(c):.3f}", "-i", c[0]] for c in clips), [])
     has_a = [bool(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", clip_path(c)],
                                  capture_output=True, text=True).stdout.strip()) for c in clips]
-    pre = "".join(f"[{k}:v]scale={C.W}:{C.H}:force_original_aspect_ratio=increase,crop={C.W}:{C.H},fps={C.FPS},setsar=1[v{k}];" for k in range(n))   # 比例不同就裁，不拉伸
+    zw, zh = int(round(C.W * zoom / 2)) * 2, int(round(C.H * zoom / 2)) * 2
+    pre = "".join(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=lanczos,"
+                  f"crop={C.W}:{C.H}:(iw-ow)*{focus[0]:.3f}:(ih-oh)*{focus[1]:.3f},fps={C.FPS},setsar=1[v{k}];" for k in range(n))   # 比例不同就裁，不拉伸
     pre += "".join((f"[{k}:a]aresample={C.SR},aformat=channel_layouts=mono[a{k}];" if has_a[k] else
                     f"anullsrc=r={C.SR}:cl=mono,atrim=duration={clip_dur(clips[k]):.3f}[a{k}];") for k in range(n))
     cat = "".join(f"[v{k}][a{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=1[cv0][ca0];"
     T = sum(clip_dur(c) for c in clips)
-    rate = max(T / D, 0.85) if T < D - 0.4 else 1.0
-    slow = (f"[cv0]setpts=PTS/{rate:.4f},fps={C.FPS}[cv];[ca0]atempo={rate:.4f}[ca];" if rate < 1 else "[cv0]null[cv];[ca0]anull[ca];")
+    rate = max(T / D, 0.85) if slow and T < D - 0.4 else 1.0
+    slowf = (f"[cv0]setpts=PTS/{rate:.4f},fps={C.FPS}[cv];[ca0]atempo={rate:.4f}[ca];" if rate < 1 else "[cv0]null[cv];[ca0]anull[ca];")
     dimf = f",lutyuv=y=val*{dim:.3f}:u=128+(val-128)*0.7:v=128+(val-128)*0.7" if dim < 1 else ""
-    fc = pre + cat + slow + (f"[cv]tpad=stop_mode=clone:stop_duration={D + 1:.3f},trim=duration={D + 0.5:.3f},setpts=PTS-STARTPTS{dimf}[v];"
+    fc = pre + cat + slowf + (f"[cv]tpad=stop_mode=clone:stop_duration={D + 1:.3f},trim=duration={D + 0.5:.3f},setpts=PTS-STARTPTS{dimf}[v];"
                              f"[ca]apad,atrim=duration={D:.3f}[a]")
     # 帧数写死：trim 按时间截会多出或少出一帧，一百多镜累积下来画面比旁白晚一秒多（《剩人》正式版实测 +1.48s）
     run(ins + ["-filter_complex", fc, "-map", "[v]"] + X264 + ["-r", str(C.FPS), "-frames:v", str(int(round(D * C.FPS))), path_v,
@@ -505,47 +556,95 @@ def spec_sources(spec):
     if spec[0] == "seq":
         return sum((spec_sources(s) for s in spec[1]), [])
     if spec[0] == "quote":
-        return [spec[3]] if len(spec) > 3 and spec[3] else []
+        if len(spec) > 3 and spec[3]:
+            return list(spec[3]) if isinstance(spec[3], (list, tuple)) else [spec[3]]
+        return []
     return [spec[1]]
 
 
+def bg_frames(bg, D):
+    """引文板的底：影片（一条或几条 mp4，拼起来；不够长就放慢铺满）或静图（明显的慢推＋横移）。都不压暗。"""
+    N = int(round(D * C.FPS))
+    paths = bg if isinstance(bg, (list, tuple)) else [bg]
+    if all(str(x).lower().endswith(".mp4") for x in paths):
+        tot = sum(dur(x) for x in paths)
+        k = max(1.0, D / max(0.1, tot))          # 比这一镜短才放慢
+        ins = sum((["-i", x] for x in paths), [])
+        fc = "".join(f"[{i}:v]scale={C.W}:{C.H}:force_original_aspect_ratio=increase,crop={C.W}:{C.H},setsar=1,fps={C.FPS}[v{i}];" for i in range(len(paths)))
+        fc += "".join(f"[v{i}]" for i in range(len(paths))) + f"concat=n={len(paths)}:v=1:a=0,setpts={k:.4f}*PTS,fps={C.FPS}[o]"
+        pr = subprocess.Popen(["ffmpeg", "-v", "error"] + ins + ["-filter_complex", fc, "-map", "[o]", "-frames:v", str(N),
+                               "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+        last = None; n = 0
+        while n < N:
+            raw = pr.stdout.read(C.W * C.H * 3)
+            if len(raw) < C.W * C.H * 3:
+                break
+            last = Image.frombytes("RGB", (C.W, C.H), raw); n += 1
+            yield last
+        pr.stdout.close(); pr.wait()
+        while n < N and last is not None:        # 尾巴不够（取整）就停在最后一帧
+            yield last; n += 1
+        return
+    b0, b1 = PUSH
+    im = prep(paths[0], [b0, b1])
+    for i in range(N):
+        yield kb_frame(im, lerp(b0, b1, ease(i / max(1, N - 1))))[0]
+
+
 def r_quote(w, D, text, source=None, bg=None):
-    """引文板：深底（或压暗的底图）上居中排一段引文，一行一行淡入，末尾出处小字；整体 1.00→1.03 慢推。
-    text 用「｜」或换行分行；没分行的按 16 字一行自动折，分了行但一行超过 24 字（54 号字排不下）的也折。"""
+    """引文板（12-18 改）：底是会动的影片（或慢推的静图），不压暗；引文排在一块半透明的纸色底板上，墨色字一行一行淡入，末尾出处。
+    12-18 用户：「所有引用版画面都不要变暗」——原来整幅压到 0.28 再排浅色字。底板压在字幕区（y 840 以下）上面。
+    text 用「｜」或换行分行；没分行的按 16 字一行自动折，分了行但一行超过 24 字的也折。"""
     lines = [x for x in re.split(r"[｜\n]", text) if x.strip()]
-    # 英文按词折（一行约 40 字母）；中文按字折。11-27 以前英文也按 24 字硬切，切出「than a｜nything」
     latin = lambda x: sum(ord(ch) < 0x2E80 for ch in x) > len(x) * 0.6
+    # 英文按词折（一行约 40 字母）；中文按字折。11-27 以前英文也按 24 字硬切，切出「than a｜nything」
     if len(lines) == 1 and len(lines[0]) > 16 and not latin(lines[0]):
         s = lines[0]; lines = [s[k:k + 16] for k in range(0, len(s), 16)]
     lines = [y for ln in lines for y in (textwrap.wrap(ln, 40) if latin(ln)
              else [ln[k:k + 24] for k in range(0, len(ln), 24)])]
     try:
-        f = ImageFont.truetype(C.KAI, 64 if max(len(x) for x in lines) <= 14 else 54)
-        fs = ImageFont.truetype(C.KAI, 34)
+        f = ImageFont.truetype(C.KAI, 60 if max(len(x) for x in lines) <= 14 else 52)
+        fs = ImageFont.truetype(C.KAI, 32)
     except OSError:
         f = fs = ImageFont.load_default()
-    if bg:
-        base = ImageEnhance.Brightness(kb_frame(prep(bg, [(0.5, 0.5, 1.0)]), (0.5, 0.5, 1.0))[0]).enhance(0.28)
-    else:
-        base = Image.new("RGB", (C.W, C.H), (22, 19, 16))
-    lh = int(f.size * 1.75)
-    y0 = C.H / 2 - (len(lines) * lh + (70 if source else 0)) / 2
+    lh = int(f.size * 1.6)
+    tw = max(f.getbbox(ln)[2] for ln in lines)
+    pw = int(min(C.W - 160, tw + 150)); ph = int(len(lines) * lh + (62 if source else 0) + 110)
+    px = (C.W - pw) // 2; py = int(max(50, min(820 - ph, (C.H * 0.44) - ph / 2)))
+    INK, PAPER = (52, 36, 24), (244, 236, 218)
+    panel = Image.new("RGBA", (C.W, C.H), (0, 0, 0, 0))
+    sh = Image.new("RGBA", (C.W, C.H), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle((px + 6, py + 10, px + pw + 6, py + ph + 10), 22, fill=(0, 0, 0, 110))
+    panel = Image.alpha_composite(panel, sh.filter(ImageFilter.GaussianBlur(14)))
+    d0 = ImageDraw.Draw(panel)
+    d0.rounded_rectangle((px, py, px + pw, py + ph), 22, fill=PAPER + (228,), outline=(170, 140, 100, 255), width=2)
+    d0.rounded_rectangle((px + 12, py + 12, px + pw - 12, py + ph - 12), 14, outline=(196, 170, 130, 200), width=1)
+    ty0 = py + 55
+    layers = []
+    for k, ln in enumerate(lines):
+        L = Image.new("RGBA", (C.W, C.H), (0, 0, 0, 0))
+        ImageDraw.Draw(L).text((C.W / 2, ty0 + k * lh + lh / 2), ln, font=f, fill=INK + (255,), anchor="mm")
+        layers.append(L)
+    src_l = None
+    if source:
+        src_l = Image.new("RGBA", (C.W, C.H), (0, 0, 0, 0))
+        ImageDraw.Draw(src_l).text((px + pw - 60, ty0 + len(lines) * lh + 28), "—— " + source, font=fs, fill=(110, 86, 62, 255), anchor="rm")
+    def fade(L, a):
+        if a >= 1:
+            return L
+        r, g, b_, al = L.split()
+        return Image.merge("RGBA", (r, g, b_, al.point(lambda v: int(v * a))))
     N = int(round(D * C.FPS))
-    for i in range(N):
-        t = i / max(1, N - 1)
-        fr = base.copy(); d = ImageDraw.Draw(fr)
-        for k, ln in enumerate(lines):
+    for i, base in enumerate(bg_frames(bg, D) if bg else (Image.new("RGB", (C.W, C.H), (40, 34, 28)) for _ in range(N))):
+        t = i / max(1, N - 1); sec = i / C.FPS
+        ap = min(1.0, sec / 0.5)                                   # 底板 0.5 秒淡入
+        fr = Image.alpha_composite(base.convert("RGBA"), fade(panel, ap))
+        for k, L in enumerate(layers):
             a = min(1.0, max(0.0, (t - 0.04 - k * 0.55 / len(lines)) / 0.08))
             if a > 0:
-                c = int(236 * a + 22 * (1 - a))
-                d.text((C.W / 2, y0 + k * lh + lh / 2), ln, font=f, fill=(c, int(c * 0.95), int(c * 0.86)), anchor="mm")
-        if source and t > 0.62:
-            a = min(1.0, (t - 0.62) / 0.08); c = int(150 * a + 22 * (1 - a))
-            d.text((C.W / 2 + 360, y0 + len(lines) * lh + 40), "—— " + source, font=fs, fill=(c, c, c), anchor="rm")
-        z = 1.0 + 0.03 * ease(t)
-        if z > 1.0005:
-            cw, ch = C.W / z, C.H / z
-            fr = fr.crop((int((C.W - cw) / 2), int((C.H - ch) / 2), int((C.W + cw) / 2), int((C.H + ch) / 2))).resize((C.W, C.H), Image.BICUBIC)
+                fr = Image.alpha_composite(fr, fade(L, a))
+        if src_l is not None and t > 0.62:
+            fr = Image.alpha_composite(fr, fade(src_l, min(1.0, (t - 0.62) / 0.08)))
         w.put(fr)
 
 
@@ -606,9 +705,129 @@ def render_spec(spec, D, f_v, f_a, dim=1.0, note=None):
     return kind
 
 
+# ---------------- 虚拟主持人 ----------------
+def is_host(s):
+    """[主持] 镜。SPEC 给它写了别的画面（引文板、照片）就不算出镜。"""
+    return s["tag"].startswith("主持") and C.SPEC.get(s["n"], ("clips",))[0] == "clips"
+
+
+def host_clips(s):
+    if s["n"] in C.SPEC:
+        return list(C.SPEC[s["n"]][1])
+    return [os.path.join(P(C.VID_DIR), x + ".mp4") for x in C.CLIPS.get(s["n"], [C.HOST_PREFIX + s["n"]])]
+
+
+def loud_env(x, hop):
+    """10 毫秒一格的响度包络（dB，只留最响的 45dB）。"""
+    n = len(x) // hop
+    if not n:
+        return np.zeros(0)
+    e = np.sqrt((x[:n * hop].reshape(n, hop).astype(np.float64) ** 2).mean(1) + 1e-12)
+    d = 20 * np.log10(np.convolve(e, np.ones(3) / 3, "same") + 1e-6)
+    return np.clip(d, d.max() - 45, None)
+
+
+def best_lag(a, b, mx):
+    """(最高相关, b 比 a 晚几格)。"""
+    top = (-1.0, 0)
+    for k in range(-mx, mx + 1):
+        x, y = a[max(0, -k):], b[max(0, k):]
+        m = min(len(x), len(y))
+        if m < 80:
+            continue
+        x, y = x[:m] - x[:m].mean(), y[:m] - y[:m].mean()
+        c = float((x * y).sum() / (np.sqrt((x * x).sum() * (y * y).sum()) + 1e-9))
+        if c > top[0]:
+            top = (c, k)
+    return top
+
+
+def lip_match(clips, vo_path):
+    """主持片里的声音和现在的旁白对不对得上。返回 (整段相关, 最大错位秒)；量不出来返回 None。
+    整段对得上还不够：剪短一处停顿，后半段会整体错位，所以每 1.5 秒量一窗。"""
+    hop = C.SR // 100
+    try:
+        h = np.concatenate([load(c) if isinstance(c, str) else load(c[0], f"atrim={float(c[1]):.3f}:{float(c[1]) + clip_dur(c):.3f},asetpts=PTS-STARTPTS")
+                            for c in clips])
+    except subprocess.CalledProcessError:
+        return None                      # 主持片没有音轨
+    a, b = loud_env(load(vo_path), hop), loud_env(h, hop)
+    if len(a) < 80 or len(b) < 80:
+        return None
+    corr, k = best_lag(a, b, 50)
+    lags = [abs(k)]
+    for i in range(0, len(a) - 149, 150):
+        c, kk = best_lag(a[i:i + 200], b[i:i + 200], 40)
+        if c > 0.8:
+            lags.append(abs(kk))
+    return corr, max(lags) / 100.0
+
+
+def host_problems(T, pick=lambda s: True):
+    out = []
+    for s, a, b in T.spans:
+        if not is_host(s) or not pick(s):
+            continue
+        n = s["n"]
+        if not s["vo"]:
+            out.append("鏡 %s 是 [主持]，却没有旁白" % n); continue
+        clips, L = host_clips(s), s["secs"]
+        if L > HOST_MAX * len(clips):
+            out.append("鏡 %s 主持人一口气讲 %.1f 秒，一段对口型最多 %.1f 秒：在稿子里拆成两镜（%sa / %sb），两镜裁切不同（HOST_ZOOM）"
+                       % (n, L, HOST_MAX, n, n))
+        if not all(os.path.exists(clip_path(c)) for c in clips):
+            continue                     # 缺片由 plan() 报
+        tot = sum(clip_dur(c) for c in clips)
+        if tot < L - 0.05:
+            out.append("鏡 %s 主持片只有 %.2f 秒，旁白 %.2f 秒：话没说完嘴就停了" % (n, tot, L))
+        m = lip_match(clips, os.path.join(P(C.VO_DIR), s["vo"]["id"] + ".mp3"))
+        if m is None:
+            out.append("鏡 %s 主持片没有声音，核不了嘴型 —— 对口型片要带着它自己的人声交进来（合成时会静音）" % n)
+        elif m[0] < HOST_CORR:
+            out.append("鏡 %s 主持片里的话和现在的旁白对不上（相似度 %.2f，合格的在 0.99 以上）：旁白重录或重剪过，要重出 anyflow.py host %s"
+                       % (n, m[0], n))
+        elif m[1] > HOST_LAG:
+            out.append("鏡 %s 嘴型和旁白最多错开 %.0f 毫秒（上限 %.0f）" % (n, m[1] * 1000, HOST_LAG * 1000))
+    return out
+
+
+def is_moving(spec):
+    """SPEC / CARD_BG 的一条是不是会动的影片（引文板的底是影片也算）。"""
+    if spec[0] == "clips":
+        return True
+    if spec[0] == "seq":
+        return all(is_moving(x) for x in spec[1])
+    src = spec_sources(spec) if spec[0] == "quote" else []
+    return bool(src) and all(str(x).lower().endswith(".mp4") for x in src)
+
+
+def still_openers(T):
+    """开头 OPEN_VIDEO 秒里不是影片的镜。用户 12-18：「长片前30秒必须是动态视频」。"""
+    out = []
+    for s, a, b in T.spans:
+        if a >= C.OPEN_VIDEO:
+            break
+        what = plan(s, T)[0]
+        sp = C.SPEC.get(s["n"]) or (C.CARD_BG.get(s["n"]) if what.startswith("卡底") else None)
+        if not (is_moving(sp) if sp else what.startswith(("影片", "主持", "!!"))):
+            out.append(s["n"])
+    return out
+
+
 def plan(s, T):
     """这一镜的画面从哪来。返回 (说明, [源文件], 渲染函数或 None)；None＝没有画面，只能用深底顶。"""
     n = s["n"]
+    if is_host(s):
+        hc = host_clips(s)
+        gone = [os.path.basename(clip_path(c)) for c in hc if not os.path.exists(clip_path(c))]
+        if gone:
+            return "!! 没有画面（缺 主持片 %s：anyflow.py host %s）" % ("、".join(gone), n), [], None
+
+        def go_host(D, fv, fa):
+            r_clips(fv, fa, D, hc, slow=False, zoom=C.HOST_ZOOM.get(n, 1.0), focus=C.HOST_FOCUS)
+            silent(fa, D)                # 原声就是旁白本身，混进来会重一遍
+            return "主持"
+        return "主持 " + "+".join(os.path.basename(clip_path(c)) for c in hc), [clip_path(c) for c in hc], go_host
     ids = C.CLIPS.get(n, [C.VID_PREFIX + n])
     clips = [os.path.join(P(C.VID_DIR), x + ".mp4") for x in ids]
     still = P(C.STILL_PAT.format(n=n))
@@ -630,7 +849,7 @@ def plan(s, T):
     # 12-07：[生] 镜影片退回（船自己走、硬切等）就退到首帧图慢推，不必改稿子的标记
     if (s["tag"] == "推" or s["tag"].startswith("生")) and os.path.exists(still):
         def go(D, fv, fa):
-            wtr = Writer(fv); r_kb(wtr, D, still, (0.5, 0.5, 1.0), (0.5, 0.5, 1 / 1.06)); wtr.close(); silent(fa, D)
+            wtr = Writer(fv); r_kb(wtr, D, still, *PUSH); wtr.close(); silent(fa, D)
             return os.path.basename(still) + " 慢推"
         return "静帧慢推", [still], go
     start = next(a for x, a, b in T.spans if x is s)
@@ -641,14 +860,16 @@ def plan(s, T):
     return "!! 没有画面（缺 %s）" % want, [], None
 
 
-RENDER_VER = 2      # 渲染函数改了出画结果时加一，旧成品全部作废
+RENDER_VER = 3      # 渲染函数改了出画结果时加一，旧成品全部作废（3：慢推 14%、引文板不压暗、裁切用 lanczos）
 
 
 def shot_sig(s, T):
     """这一镜「怎么渲」的全部输入，和 plan() 走同样的分支。只改了别的镜的 SPEC，这一镜的指纹不变，成品照旧沿用。"""
     n = s["n"]
     what, srcs, fn = plan(s, T)
-    if n in C.SPEC and what.startswith("SPEC"):
+    if is_host(s):
+        recipe = ["host", repr(host_clips(s)), C.HOST_ZOOM.get(n, 1.0), list(C.HOST_FOCUS)]
+    elif n in C.SPEC and what.startswith("SPEC"):
         recipe = ["spec", repr(C.SPEC[n]), C.LABEL_NOTE.get(n), C.MUTE_EXT]
     elif n in C.CARD_BG and what.startswith("卡底"):
         recipe = ["card", repr(C.CARD_BG[n]), C.DIM_CARD, C.MUTE_EXT]
@@ -793,7 +1014,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def overlay_events(T, t0=0.0, t1=None):
-    """卡上的大字和竖排诗。t0/t1 是窗口：只留窗口里的，并把时间平移到从 0 起。"""
+    """卡上的大字、竖排诗、左上角小标签（TAGS）。t0/t1 是窗口：只留窗口里的，并把时间平移到从 0 起。"""
     t1 = T.total if t1 is None else t1
     ev = []
     for a, b, big in T.centers:
@@ -805,14 +1026,29 @@ def overlay_events(T, t0=0.0, t1=None):
         for j, col in enumerate(cols):
             st = min(a + j * 0.9, b - 0.3)
             ev.append(f"Dialogue: 3,{ts(st - t0)},{ts(b - t0)},Poem,,0,0,0,,{{\\pos({C.W - 130 - j * 92},150)\\fad(500,500)}}" + "\\N".join(col))
+    for s, a, b in T.spans:
+        if s["n"] not in C.TAGS or not (t0 - 1e-6 <= a < t1):
+            continue
+        rows = [x.strip() for x in C.TAGS[s["n"]].split("｜")]           # 「出处｜讲的什么」「蘇芸｜虛擬主持」
+        st, en_ = a + 0.25 - t0, min(b, a + 0.25 + C.TAG_SECS) - t0
+        head = f"Dialogue: 4,{ts(st)},{ts(en_)},Tag,,0,0,0,,"
+        ev.append(head + "{\\pos(92,86)\\an7\\fad(250,250)\\bord0\\shad0\\1c&H5AA8D8&\\p1}m 0 0 l 5 0 5 %d 0 %d{\\p0}" % ((104, 104) if len(rows) > 1 else (54, 54)))
+        ev.append(head + "{\\pos(116,82)\\an7\\fad(250,250)}" + esc(rows[0]) + "".join("\\N{\\fs34\\b0}" + esc(x) for x in rows[1:]))
     return ev
+
+
+def sub_events(T, t0=0.0, t1=None):
+    """烧录字幕（BURN_SUBS）。位置在 y=SUB_Y 居中；字幕文件照样出，给搜索和翻译用。"""
+    t1 = T.total if t1 is None else t1
+    return [f"Dialogue: 2,{ts(a - t0)},{ts(b - t0)},Sub,,0,0,0,,{{\\pos({C.W // 2},{C.SUB_Y})}}{esc(x)}"
+            for a, b, x in T.subs if t0 - 1e-6 <= a < t1]
 
 
 # ---------------- 命令 ----------------
 def cmd_check(T):
     bad = 0
     names = {s["n"] for s, _, _ in T.spans}
-    for tab in ("SPEC", "CARD_BG", "CLIPS", "LABEL_NOTE", "CARD_EN"):
+    for tab in ("SPEC", "CARD_BG", "CLIPS", "LABEL_NOTE", "CARD_EN", "TAGS", "HOST_ZOOM", "HOST_ACT"):
         stray = sorted(k for k in getattr(C, tab) if k not in names)
         if stray:                     # SPEC["5"] 写成了 "5"，稿子里是 "05"：原来静默不生效
             print("  !! %s 里这些镜号稿子里没有：%s" % (tab, "、".join(map(str, stray)))); bad += 1
@@ -823,6 +1059,14 @@ def cmd_check(T):
         if gone:
             what += "  !! 源文件不在：" + "、".join(gone); bad += 1
         print(f"  鏡{s['n']:>4} [{s['tag']}] {ts(a)} {b - a:5.1f}s  {what}")
+    for w in host_problems(T):
+        print("  !! " + w); bad += 1
+    hosts = [s for s, _, _ in T.spans if is_host(s)]
+    if hosts:
+        print("  主持人出镜 %d 次、共 %.0f 秒（%s）" % (len(hosts), sum(s["secs"] for s in hosts), "、".join(s["n"] for s in hosts)))
+    if C.OPEN_VIDEO:
+        for n in still_openers(T):
+            print("  !! 鏡 %s 在开头 %.0f 秒里，却不是会动的影片：换影片，或重跑种子，不要退回慢推" % (n, C.OPEN_VIDEO)); bad += 1
     mus = P(C.MUS_DIR)
     if C.NO_MUSIC:
         print("  配乐：NO_MUSIC，不配")
@@ -898,6 +1142,9 @@ def cmd_render(T, out, part=None, allow_missing=False):
         t0, t1 = T.segspan[part]
         segspan, name, tag = {part: [t0, t1]}, "%s_第%d部分_预览" % (C.NAME, part), "part%d" % part
         pick = lambda s: s["seg"] == part
+    why = host_problems(T, pick)
+    if why and not allow_missing:
+        die("主持镜有问题，先修再渲（--allow-missing 可以硬出）：\n  " + "\n  ".join(why))
     segs = render_shots(T, pick, tmp, allow_missing=allow_missing, t0=0.0)   # 全片的帧网格，分部预览和全片共用同一份成品
     for kind, col in (("v", 0), ("a", 1)):
         with io.open(os.path.join(tmp, f"{tag}_{kind}.txt"), "w", encoding="utf-8") as f:
@@ -911,9 +1158,14 @@ def cmd_render(T, out, part=None, allow_missing=False):
     mix(vo, amb, segspan, t1, m4a)
     styles = "\n".join([
         f"Style: Big,{C.KAI_NAME},96,&H00E6E6E6,&H00E6E6E6,&H00000000,&H00000000,0,0,0,0,100,100,6,0,1,0,0,5,200,200,0,1",
-        f"Style: Poem,{C.KAI_NAME},70,&H00F2F2F2,&H00F2F2F2,&H00141414,&H96000000,0,0,0,0,100,100,0,0,1,3.2,2.5,8,0,0,0,1"])
+        f"Style: Poem,{C.KAI_NAME},70,&H00F2F2F2,&H00F2F2F2,&H00141414,&H96000000,0,0,0,0,100,100,0,0,1,3.2,2.5,8,0,0,0,1",
+        f"Style: Tag,{C.SUB_FONT},40,&H00F4FAFF,&H00F4FAFF,&H50100C09,&H7C0C0906,-1,0,0,0,100,100,1,0,1,1.8,1.5,7,0,0,0,1",
+        f"Style: Sub,{C.SUB_FONT},{C.SUB_SIZE},&H00F4FCFF,&H00FFFFFF,&H50100C09,&H7C0C0906,-1,0,0,0,100,100,1,0,1,2.2,2,5,0,0,0,1"])
+    if C.DIM_CARD > 0.6:                 # 卡的底图不怎么压暗时，大字要描边才读得出
+        styles = styles.replace("&H00000000,&H00000000,0,0,0,0,100,100,6,0,1,0,0,5", "&H30100C09,&H7C0C0906,0,0,0,0,100,100,6,0,1,2.4,3,5")
+    ev = overlay_events(T, t0, t1) + (sub_events(T, t0, t1) if C.BURN_SUBS else [])
     io.open(os.path.join(tmp, tag + ".ass"), "w", encoding="utf-8-sig").write(
-        ASS_HEAD % (C.W, C.H, styles) + "\n".join(overlay_events(T, t0, t1)) + "\n")
+        ASS_HEAD % (C.W, C.H, styles) + "\n".join(ev) + "\n")
     write_srt(os.path.join(out, name + ".srt"), [(a - t0, b - t0, x) for a, b, x in T.subs if t0 - 1e-6 <= a < t1])
     if part is None:
         write_chapters(os.path.join(out, name + "_章节时间码.txt"), T.chapters)

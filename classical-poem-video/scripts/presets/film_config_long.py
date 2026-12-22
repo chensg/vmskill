@@ -7,7 +7,8 @@
 NAME = "__TITLE___正式版"                    # 交付物主干：成片/<NAME>.mp4、.srt、_音轨_eng.m4a
 TITLE_BIG = "__TITLE__\\N{\\fs44}填：副题"   # 片名卡正中大字（\\N 换行，{\\fs44} 换字号）
 SCRIPT = None                                # 填：讲述稿文件名；None = 取最新的 讲述稿_v*.md
-# BODY = ("## 冷開場", "## 片名候選")         # 讲述稿正文的起止标记，不一样才写
+# BODY = ("## 冷開場", "## 片名候選")         # 讲述稿正文的起止标记，不一样才写（「## 開場」也认）
+SAY_SUBS = []                                # 念的文本换同音字，字幕不动：[("綦崇禮", "奇崇禮"), ("駔儈", "臧快")]
 
 GAP, CARD, ENDHOLD = 0.7, 3.0, 5.0           # 镜间、无旁白的卡停几秒、全片末镜停几秒
 TAIL = 0.0                                   # 末镜之后再留白几秒
@@ -41,6 +42,17 @@ LABEL_NOTE = {}                              # labels 镜右下角的出处角�
 CARD_BG = {
     # "06": ("kb", os.path.join(PROJ, "素材", "生成", "G139.png"), (0.55, 0.40, 0.90), (0.55, 0.40, 0.84)),   # 片名卡 / 章节卡的底图
 }
+
+OPEN_VIDEO = 30.0                            # 开头 30 秒每一镜都要是会动的影片（用户 2026-12-18），check 会点名；0 = 不查
+
+# ---- 虚拟主持人（没有就不用管；references/virtual-host.md）----
+# HOST_IMAGE = r"D:\ani\虚拟主持人\v4\原图_年轻不笑.png"    # 蘇芸定稿图
+# HOST_ACT = {"01": "An affectionate, playful question. Her eyebrows lift a little, she waits a beat."}   # 每句单独写表情（英文）
+# HOST_ZOOM = {"09": 1.10, "24": 1.12}       # 每次出镜裁得略不同
+
+# ---- 包装 ----
+BURN_SUBS = False                            # True = 烧录字幕（主持人版用；SUB_MAX 配 17）
+TAGS = {}                                    # 左上角两行小标签 {"02": "蘇芸｜虛擬主持", "07": "《貴耳集》｜張端義的筆記"}
 
 # ---- 声音 ----
 MUS_DIR, MUS_PREFIX, SKIP = "素材/配乐", "MM", 2.0   # 素材/配乐/MM_段N_k.mp3；每条开头略过 SKIP 秒

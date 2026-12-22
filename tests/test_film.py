@@ -66,6 +66,7 @@ VO = [("01", "VO_001", "第一句話，講城門口。", _d(72)), ("02", "VO_002
       ("04", "VO_003", "第三句話，城門還在。", _d(69)), ("05", "VO_004", "他寫道：「床前明月光，疑是地上霜。」", _d(96)),
       ("07", "VO_005", "第五句話，一路向北。", _d(79)), ("08", "VO_006", "第六句話，到了。", _d(63))]
 CONFIG = '''NAME = "测试片"
+OPEN_VIDEO = 0
 TITLE_BIG = "测试片\\\\N{\\\\fs44}副题"
 SKIP = 0.5
 END_POEM = ["水流石出"]
@@ -297,12 +298,30 @@ def main():
         ok(rc == 0 and os.path.isfile(q), "SPEC 写 quote（引文板）：渲得出来")
         if rc == 0 and os.path.isfile(q):
             (mr, mg, mb), top = rgb(q, dur(q) * 0.9)
-            ok(max(mr, mg, mb) < 90 and top > 150, "引文板：深底（均值 %.0f）上有亮字（最亮 %d）" % (max(mr, mg, mb), top))
+            ok(max(mr, mg, mb) < 160 and top > 200, "引文板没给底图：深底（均值 %.0f）上一块亮的纸色底板（最亮 %d）" % (max(mr, mg, mb), top))
         if rc == 0 and os.path.isfile(s4):
             (r0, g0, b0), _ = rgb(s4, dur(s4) * 0.75)
             ok(r0 > 150 and g0 < 80 and b0 < 80, "seq 里两张照片：后半镜是第二张（红图，实得 %.0f/%.0f/%.0f）" % (r0, g0, b0))
         else:
             ok(False, "seq 里两张照片：渲得出来")
+        open(cfg_p, "w", encoding="utf-8").write(cfg0)
+
+        print("12-18 三条：引文板不压暗、慢推看得出、开头 30 秒全影片")
+        ff("-f", "lavfi", "-i", "color=c=0xC0C0C0:s=640x360:r=24:d=3", "-pix_fmt", "yuv420p", os.path.join(p, "素材/影片/bright.mp4"))
+        open(cfg_p, "w", encoding="utf-8").write(cfg0 + '\nSPEC["05"] = ("quote", "臣謹奏｜家人俱在", "《某實錄》", [os.path.join(PROJ, "素材", "影片", "bright.mp4")])\n')
+        rc, o = film(p, "shots", "05")
+        corner = subprocess.run(["ffmpeg", "-v", "error", "-ss", "2", "-i", q, "-frames:v", "1", "-vf", "crop=200:100:20:940,scale=1:1", "-f", "rawvideo",
+                                 "-pix_fmt", "gray", "-"], capture_output=True).stdout
+        ok(rc == 0 and corner and corner[0] > 170, "引文板的影片底图不压暗：板外的角落亮度 %s（底图 192）" % (corner[0] if corner else "?"))
+        open(cfg_p, "w", encoding="utf-8").write(cfg0)
+        # 改回 1/1.06 会红
+        zoom = F.PUSH[0][2] / F.PUSH[1][2]
+        ok(zoom >= 1.12 and abs(F.PUSH[1][0] - F.PUSH[0][0]) >= 0.05, "[推] 镜推 %.0f%%、带横移：看得出在动" % ((zoom - 1) * 100))
+        open(cfg_p, "w", encoding="utf-8").write(cfg0.replace("OPEN_VIDEO = 0\n", ""))
+        rc, o = film(p, "check")
+        miss = re.findall(r"鏡 (\d+) 在开头 30 秒里", o)
+        ok(rc == 1 and "02" in miss and "04" in miss and "01" not in miss and "06" not in miss and "08" not in miss,
+           "开头 30 秒：慢推和照片镜被点名，影片镜和影片底的卡不点（点了 %s）" % "、".join(miss))
         open(cfg_p, "w", encoding="utf-8").write(cfg0)
 
         print("缺东西")

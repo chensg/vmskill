@@ -171,7 +171,7 @@ def parse_keywords(path):
 
 # 内部叫法：只在稿子和脚本里用，**不能出现在片子和对外发布的任何地方**（用户 2026-11-18）。
 # 原先长片简介章节第一条就是「00:00 冷開場 / Cold Open」，三支都这样交出去了。
-INTERNAL = re.compile(r"冷[開开][場场]|cold[\s_-]*open", re.I)
+INTERNAL = re.compile(r"冷[開开][場场]|cold[\s_-]*open|對外名|对外名", re.I)     # 「開場（對外名：X）」也是稿子里的写法（12-22）
 
 
 def internal_terms(path):
@@ -334,6 +334,12 @@ def check(path, bilingual=True, found=False, en_only=False, reel=False):
         # YuE2 配乐：个人创作者可变现，署名可选，作者鼓励写 YuE2 —— 只提示不拦。
         if any(str(r.get("model", "")).startswith("YuE2") for r in recs) and "YuE2" not in text:
             warn.append("用了 YuE2 配乐：署名可选，作者鼓励在说明里写「配樂：YuE2 生成」或 #YuE2")
+
+    # 12-22：AnyFlow 只是 H3 的加速 LoRA，底模还是 MiniMax H3。12 月五支片子的说明里只写了「AnyFlow」，
+    # 而 AnyFlow 的批量脚本不写 comfy_log，上面那条一直显示通过。日志会漏记，文案自己写了 AnyFlow 就直接判。
+    if re.search(r"AnyFlow", text, re.I) and "MiniMax H3" not in text:
+        bad.append("说明里写了 AnyFlow，没写「MiniMax H3」—— AnyFlow 是 H3 的加速版，授权要求署名的是 MiniMax H3"
+                   "（写成「MiniMax H3（AnyFlow 加速，本機生成）」/ MiniMax H3 with AnyFlow, run locally）")
 
     for n, line in internal_terms(path):
         bad.append("第 %d 行有内部叫法「%s」，这一行是要贴出去的：%s —— 冷開場只在内部用，"

@@ -1,6 +1,6 @@
 ---
 name: classical-poem-video
-description: 把一个真实故事、一首古诗词或一首成品歌做成短片：静帧或 AI 影片镜头 + TTS 旁白 + 字幕 + 配乐，本地 ffmpeg 合成竖版 1080x1920（Short）或横版 1920x1080（长片，可分章分段）。三种模式：讲述片（历史/真人故事，旁白驱动时间轴，带事实分级和两道人工门禁；子型有荐书片、小说第一人称连载）、诗词片（一句一镜）、MV（字幕跟唱腔）。Use when asked to make, continue, re-cut or fix such a video or any step of it：讲述稿 / 分镜 / 出图任务书 / 找公版素材与授权署名 / 旁白 TTS 与气口语速 / 字幕与平台安全区 / 运镜或静帧 / 配乐音效 / 封面 / 中英双语音轨与 SRT / 发布文案 / 交付检查；也包括排错：字幕看不清、运镜不动、片长对不上、歌词字幕和唱腔不同步、英文轨上传后丢失。
+description: 把一个真实故事、一首古诗词或一首成品歌做成短片：静帧或 AI 影片镜头 + TTS 旁白 + 字幕 + 配乐，本地 ffmpeg 合成竖版 1080x1920（Short）或横版 1920x1080（长片，可分章分段）。三种模式：讲述片（历史/真人故事，旁白驱动时间轴，带事实分级和两道人工门禁；子型有荐书片、小说第一人称连载、虚拟主持人长片）、诗词片（一句一镜）、MV（字幕跟唱腔）。Use when asked to make, continue, re-cut or fix such a video or any step of it：讲述稿 / 分镜 / 虚拟主持人出镜与对口型 / 出图任务书 / 找公版素材与授权署名 / 旁白 TTS 与气口语速 / 字幕与平台安全区 / 运镜或静帧 / 配乐音效 / 封面 / 中英双语音轨与 SRT / 发布文案 / 交付检查；也包括排错：字幕看不清、运镜不动、片长对不上、歌词字幕和唱腔不同步、英文轨上传后丢失。
 ---
 
 # 静帧短片流水线
@@ -35,6 +35,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - **Short 新做法七条** → `references/format-short-v2.md`（带 `segment_config` 预设，模板不用改）
 - **横版长片分章节＋章节卡** → 规矩 `references/format-long-chapters.md`，做法 `references/long-film.md`
   （走 `film.py`：一个脚本从讲述稿和旁白合成全片，不走讲述引擎）
+  有**虚拟主持人**的长片 → 动笔写稿之前先读 `references/virtual-host.md`（口吻、出镜方式、她的看法怎么标给用户审、对口型）
 - **名句片**（TikTok / Reels：东方美人换造型看着你念一句名句，英文单语、烧录逐词字幕）→ `references/quote-reel.md`
   （参考图生影片：出图任务书影片表首幀写 `@角色名`；`upscale --fvsr`；`cue_words.py` 量逐词时间）
 
@@ -170,6 +171,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 | 名句片（参考图生影片、Fish 女声、逐词字幕、TikTok/IG 规则） | `references/quote-reel.md` |
 | 做横版长片：分章、章节卡、简介时间码的规矩 | `references/format-long-chapters.md` |
 | 做横版长片：`film.py` 的流程、`film_config.py` 怎么写、生成影片和配乐 | `references/long-film.md` |
+| 虚拟主持人：稿子口吻、看法【觀點 N】、出镜几次几秒、表情、对口型、包装 | `references/virtual-host.md` |
 | 做讲述片：门禁、事实分级、时间轴与气口、字幕、转场、侧链、封面 | `references/storytelling.md` |
 | 生成旁白、剪静音、排片长、核读音 | `references/tts.md`（先看速查） |
 | 四趟的全部命令、中间件对账 | `references/pipeline.md` |
@@ -207,7 +209,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - 卡通片：`cartoon_jobs.py`（配置 `presets/cartoon_config.py`）、`qwen_edit.py`（Qwen-Image-Edit-2511 参考图出图 / 修图）
 - 素材与下载：`chatcut_dl.py`、`sort_downloads.py`、`music_index.py`、`sfx_index.py`
 - 开片 / 看状态 / 交付检查：`episode.py`（预设在 `presets/`）
-- 横版长片：`film.py`（合成）、`longfilm/`（`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
+- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片和主持人对口型、`fvsr_batch.py` 放大、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
 - 发布与长任务：`publish.py`、`runlog.py`
 
 每个脚本的命令和注意事项见 `references/scripts.md`。回归测试在仓库根 `tests/`。

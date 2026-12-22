@@ -41,7 +41,7 @@ COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.
 # Short 走讲述引擎（模板 + story_core）；长片走 film.py（整片合成）+ longfilm/ 里的生成工具
 BY_TYPE = {"short": ["story_core.py", "make_story_v.py"],
            "long": ["film.py"] + ["longfilm/" + f for f in ("pika_seedvr2.py", "run_pika.py", "mm_music.py", "sep_vocals.py",
-                                                           "frame_strips.py", "fish_en.py")],
+                                                           "frame_strips.py", "fish_en.py", "anyflow.py", "fvsr_batch.py", "vo_table.py")],
            # 名句片：讲述引擎 + 参考图生影片（comfy_gen video 首幀写 @角色）+ Fish 女声 + 逐词字幕
            "quote": ["story_core.py", "make_story_v.py", "cue_words.py"]
                     + ["longfilm/" + f for f in ("fish_en.py", "mm_music.py", "sep_vocals.py")]}
@@ -254,10 +254,11 @@ DOCS = {
 
 LONG_DOCS = {
     "讲述稿.md": "# {title}\n\n> 片型：横版长片。写完交给用户读一遍（门禁一）。做法见 references/long-film.md。\n"
-                 "> 镜头行写成 `**镜号** [标签] 画面说明`，旁白另起一行写在下面；引诗的镜在行尾加 ＋[詩]。\n"
-                 "> 标签：[生·影片] 生成短片｜[推] 静帧慢推｜[實] 实拍或照片｜[檔＋動畫] 档案页｜[動畫] 地图路线｜[卡] 片名卡、章節卡、字卡。\n"
+                 "> 镜头行写成 `**镜号** [标签] 画面说明`，旁白另起一行，用 > 开头，｜ 分字幕句；引诗的镜在行尾加 ＋[詩]。\n"
+                 "> 写完跑 python vo_table.py 出旁白表。有主持人的片子先读 references/virtual-host.md。\n"
+                 "> 标签：[主持] 虚拟主持人出镜｜[生·影片] 生成短片｜[推] 静帧慢推｜[實] 实拍或照片｜[檔＋動畫] 档案页｜[動畫] 地图路线｜[卡] 片名卡、章節卡、字卡。\n"
                  "> 正文从「## 冷開場」到「## 片名候選」，film.py 只读这一段。\n\n"
-                 "## 冷開場\n\n**01** [生·影片] 画面说明。\n\n旁白。\n\n## 第一章　章名\n\n"
+                 "## 冷開場\n\n**01** [生·影片] 画面说明。\n\n> 旁白。\n\n## 第一章　章名\n\n"
                  "## 片名候選（不寫進稿）\n\n## 來源與待核\n",
 }
 
@@ -545,7 +546,7 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
     leak = []
     for d in (proj, os.path.join(proj, "成片")):
         for f in sorted(glob.glob(os.path.join(d, "*.srt")) + glob.glob(os.path.join(d, "*章节时间码*.txt"))):
-            if re.search(r"冷[開开][場场]|cold[\s_-]*open", open(f, encoding="utf-8", errors="replace").read(), re.I):
+            if re.search(r"冷[開开][場场]|cold[\s_-]*open|對外名|对外名", open(f, encoding="utf-8", errors="replace").read(), re.I):
                 leak.append(os.path.basename(f))
     add(not leak, "内部叫法", "字幕和章节时间码里没有「冷開場 / Cold Open」",
         "这些要贴出去的文件里有内部叫法「冷開場 / Cold Open」：%s —— 章节名写这一段讲的那件事"

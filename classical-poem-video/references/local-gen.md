@@ -140,5 +140,6 @@ for (const [k,u] of Object.entries(srcs)) { await app.loadGraphData(await (await
 ## 发布
 
 - 用了 H3 的片子，说明里写「影片由 MiniMax H3 生成」（中英各一句），YouTube 上传时勾「经过修改或合成的内容」。
-  `publish.py check` 读 `素材/生成/comfy_log.jsonl`：有 H3 记录而说明里没有 `MiniMax H3` 就报错。
+  **AnyFlow 也是 H3**（它是 H3 的四步加速 LoRA）：写「MiniMax H3（AnyFlow 加速，本機生成）」，只写 AnyFlow 不算署名。
+  `publish.py check` 读 `素材/生成/comfy_log.jsonl`：有 H3 记录而说明里没有 `MiniMax H3` 就报错；说明里出现 AnyFlow 却没有 `MiniMax H3` 也报。
 - Qwen-Image-2512 / SeedVR2 是 Apache-2.0，不要求署名；「画面为 AI 生成」那句照旧要写。
