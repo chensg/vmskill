@@ -80,6 +80,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 
 **中文 ChatCut 豆包、英文 Fish**（2026-10-19 用户定）。一句一条，逐句 `performancePrompt`，
 下载完先 `vo_trim.py` 剪静音再 `sync`。**照 `references/tts.md` 开头的速查做**，出了问题再往下翻。
+用户说旁白用本机的，走 `vox_tts.py`（VoxCPM2 克隆一段参考音，每条录几遍、自动挑读对的）。
 `el_tts.py`（ElevenLabs v4）不是默认，只在用户点名时用；它的 `asr` 能核对任何一批中文旁白的读音。
 
 ## 渲染分四趟，改什么跑哪趟
@@ -209,7 +210,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 
 - 讲述：`make_story_v.py`（竖）、`make_story_h.py`（横）、`story_core.py`（引擎）、`join.py`（分段拼全片）
 - 诗词 / MV：`make_v.py`、`lyric_sync.py`
-- 旁白：`narr_build.py`（稿子拆成一句一条）、`vo_trim.py`（剪静音）、`vo_split.py`（切真人朗读）、`el_tts.py`、`cue_words.py`（逐词字幕时间）
+- 旁白：`narr_build.py`（稿子拆成一句一条）、`vo_trim.py`（剪静音）、`vo_split.py`（切真人朗读）、`el_tts.py`、`vox_tts.py`（本机 VoxCPM2 录中文旁白）、`cue_words.py`（逐词字幕时间）
 - 出图与生成：`comfy_gen.py` + `comfy/`、`el_web_image.py` / `.js`、`upscale.py`
 - 卡通片：`cartoon_jobs.py`（配置 `presets/cartoon_config.py`）、`qwen_edit.py`（Qwen-Image-Edit-2511 参考图出图 / 修图）
 - 素材与下载：`chatcut_dl.py`、`sort_downloads.py`、`music_index.py`、`sfx_index.py`

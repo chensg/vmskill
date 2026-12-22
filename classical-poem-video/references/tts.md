@@ -8,7 +8,9 @@
 
 1. **引擎**：中文 ChatCut 豆包 `doubao / yuanboxiaoshu / emotion storytelling / emotionScale 3`，
    **`speedRatio` 不给**；英文 Fish Documentary，进片前过提亮 EQ。
-   ElevenLabs v4（`el_tts.py gen`）只在用户点名时用。
+   ElevenLabs v4（`el_tts.py gen`）只在用户点名时用。**本机旁白**（用户点名）走 `vox_tts.py`：参考音 `vox_ref.wav`＋逐字稿
+   `vox_ref.txt` → `gen`（每条三遍）→ `pick`（Whisper 核读音，挑对的）→ `vo_trim.py apply`。28 条约 4 分钟录完、9 分钟核完，
+   语速 5 字/秒左右（跟着参考音走）。**先给用户听再出影片**：本机旁白被否过，换声音每镜秒数全变。
 2. **一句一条**，命名 `VO_<镜号><序号>`（`VO_01a`）。讲述稿用 `narr_build.py` 拆。
 3. **`performancePrompt`**：全片共用「去重音版」底子（下面「performancePrompt」一节第一个代码块），
    再挑十来句单独写：破折号插入语、句尾吊住、**挡情绪**（稿子中立不等于读出来中立）。

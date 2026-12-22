@@ -16,8 +16,11 @@ PREFIX = "" if SHORT else "G"          # 影片和首帧图的档名前缀：素
 
 # **只写要什么，不写「不要什么」**：写「no new people」「nobody walks in」，模型只认得名词，反而把人招来（12-17 靖康帝姬 10 镜乱入）。
 # 出坏了换种子重跑，别往提示词里加禁令。没有人的镜用 EMPTY：结尾会换成不提人的那一句。
+# 真有人在走的镜，提示词后面加 + WALK（免得倒着走）。别放回 END：站着不动的人会因为这句走出去
+# （2026-12-23 平安夜小屋镜 09，两个种子各出有／没有这句：有的两条都走出门，没有的两条都站住）。
 END = (" Natural, small, restrained, realistic human motion; each person keeps the same face, clothes and age. "
-       "Anyone who walks moves forward in the direction they are facing. One single continuous shot, the framing stays the same.")
+       "One single continuous shot, the framing stays the same.")
+WALK = " They walk forward in the direction they are facing."
 END_EMPTY = " One single continuous shot, the framing stays the same."
 
 # 卡通片（references/cartoon.md）：CARTOON = True，PREFIX 改 "S"（首帧直接用 素材/生成/S<n>.png，film_config 的 VID_PREFIX 也改 "S"）。
@@ -27,8 +30,7 @@ CARTOON_HEAD = ("2D flat cartoon animation in exactly the same style as the firs
                 "and the same width, flat solid colors with no gradients, no 3D, no realistic shading, no lighting change. "
                 "The drawing style never changes. One single continuous shot with no cut. ")
 if CARTOON:
-    END = (" Small, clear cartoon acting; every character stays the same character; no new people appear. "
-           "Anyone who walks moves forward in the direction they are facing.")
+    END = (" Small, clear cartoon acting; every character stays the same character.")
 CAM = " The camera is almost still, a very slow gentle push in."
 STILL = " The camera stays almost still."
 EMPTY = " A quiet, empty place where only the light, the wind and the weather move."
@@ -45,6 +47,7 @@ def add(shot, prompt, cam=CAM, id=None, first=None, secs=None, last=None):
 
 # ---- 填：一镜一条。只写「动什么」，画面里有什么首帧图已经定了；声音写在 Audio: 后面 ----
 # add("01", "The people kneeling along the road stay kneeling and still; their breath mists in the cold air. Audio: wind, distant hooves.")
+# add("03", "The two men walk away along the road, seen from behind." + WALK)
 # add("05", "Snow falls slowly over the empty courtyard." + EMPTY, cam=STILL)
 # add("14", "…first half…", id="G14a")
 # add("14", "…second half…", id="G14b", first="@G14a")

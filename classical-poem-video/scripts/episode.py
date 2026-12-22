@@ -39,7 +39,7 @@ AUD_EXT = (".mp3", ".wav", ".m4a")
 MEDIA_EXT = IMG_EXT + AUD_EXT + (".mp4", ".mov", ".webm", ".mkv", ".gif", ".tif", ".tiff", ".flac", ".ogg")
 # 这些名字的 mp4 不是上传件：留档件、检查片、段用文件、草稿
 SKIP_VIDEO = re.compile(r"多音轨|预览|預覽|检查|檢查|草稿|分部|段用|480p|_tmp|check", re.I)
-COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.py", "el_tts.py",
+COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.py", "el_tts.py", "vox_tts.py",
           "comfy_gen.py", "el_web_image.py", "el_web_image.js", "upscale.py"]
 # Short 走讲述引擎（模板 + story_core）；长片走 film.py（整片合成）+ longfilm/ 里的生成工具
 BY_TYPE = {"short": ["story_core.py", "make_story_v.py", "film.py", "longfilm/anyflow.py", "longfilm/fvsr_batch.py"],

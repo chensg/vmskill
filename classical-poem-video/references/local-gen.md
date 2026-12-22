@@ -148,4 +148,6 @@ for (const [k,u] of Object.entries(srcs)) { await app.loadGraphData(await (await
 
 - 模型只认名词。写「no people」「nobody walks in」会把人招来，写「不要某物」会招来某物（12-17 靖康帝姬 10 镜乱入）。
 - 空镜用 `vid_prompts.py` 的 `EMPTY`，结尾会换成不提人、不提走路的那一句。
+- **「走路的人要朝前走」只写在真有人走的镜**（`+ WALK`）。以前放在每条的结尾，站着不动的人也会走出去
+  （2026-12-23 四条对照：两个种子，有这句的都走了，没这句的都站住）。
 - 出坏了换种子重跑（`anyflow.py clips <id> --redo --seed 7`），别往提示词里加禁令；两个种子都不行就退回静帧慢推。

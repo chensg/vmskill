@@ -338,6 +338,10 @@ def test_new(tmp):
        "长片骨架上跑 film.py check：读得到稿子骨架，说缺什么，不崩")
     v = subprocess.run([sys.executable, "vid_prompts.py"], cwd=b2, capture_output=True, text=True, encoding="utf-8", errors="replace")
     ok(v.returncode == 0 and "0 条" in v.stdout, "vid_prompts.py 预设能跑")
+    v = subprocess.run([sys.executable, "-c", "import vid_prompts as p; p.add('01','He stands still.'); p.add('02','He leaves.'+p.WALK);"
+                        "print('walk' in p.V[p.PREFIX+'01'][3].lower(), 'walk' in p.V[p.PREFIX+'02'][3].lower(), 'walk' in p.END_EMPTY.lower())"],
+                       cwd=b2, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ok(v.stdout.split() == ["False", "True", "False"], "vid_prompts：站着的镜不带走路那句，+ WALK 才带")
     s = subprocess.run([sys.executable, EP, "status", p2], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     ok("film_config.py" in s, "status 认得长片配置")
 

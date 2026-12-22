@@ -20,6 +20,7 @@
 | `lyric_sync.py` | MV 对轴：`probe` → `spans` / `snap` / `lrc` → `check` → `proof`（必须听一遍） |
 | `narr_build.py` | 讲述稿.md → narr.json（一句一条 VO）。表格版（`\| 句号 \| 旁白 \| 画面 \|`）和镜头段落版（`**鏡N**` + `> 甲｜乙`）都认 |
 | `facts.py` | 逐句核对：每句旁白＋查证记录那一条＋原文前后文 → `核對表.md`；`sign "改了哪几处"` 签字，带稿子指纹。引文先折成简体再比，剩下的提醒多半是真出入 |
+| `vox_tts.py` | 本机 VoxCPM2 录中文旁白：`gen`、`design` 要用 `D:/AI/VoxCPM2/.venv` 的 python，`pick`、`use` 用系统 python。显存约 6 GB，开录前自己等显卡空 |
 | `el_tts.py` | `asr zh --local` 核读音，**任何来源的中文旁白都能用**（旁白表自己找：narr.json → segment_config 的 NARR → vo_lines.json 的 say）。ElevenLabs 旁白：`gen zh/en` 逐条生成（重出时自动清 _orig/_raw 旧件）、`asr zh/en` 转写分类核对、`credits` 查额度 |
 | `vo_trim.py` | 剪 TTS 每条头尾自带的静音。**讲述片下载完旁白、`sync` 之前必跑**。账本 `_trimmed.json` 认得出重出过的新录音（不再拿旧原件盖掉） |
 | `el_web_image.py` / `.js` | ElevenLabs 网页版出图：任务书 → 压缩提示词 → 页面里提交与收 2K 原图 → 下载 |
