@@ -91,4 +91,4 @@ if __name__ == "__main__":
         f = frames(i); tot += f
         print(i, V[i][0], V[i][1], f, "首尾" if V[i][2] else "")
     # 估时：Pika 8HD 约 3.3 秒/帧 + SeedVR2 约 3 秒/帧（《剩人》实测 124 帧 ≈ 13 分钟）
-    print("%d 条，%d 帧，估 %.0f 小时" % (len(V), tot, tot * 6.3 / 3600))
+    print("%d 条，%d 帧，AnyFlow 估 %.0f 分钟（约 1.4 秒一帧，另加载入 4 分钟）" % (len(V), tot, tot * 1.4 / 60 + 4))

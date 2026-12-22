@@ -46,7 +46,7 @@ def simp(s):
 
 
 def norm(s):
-    return simp(re.sub(r"[^㐀-鿿A-Za-z0-9]", "", s).translate(VARIANT)).replace("於", "于").replace("後", "后").replace("嘉佑", "嘉祐")
+    return simp(re.sub(r"[^㐀-鿿A-Za-z0-9]", "", s).translate(VARIANT)).replace("於", "于").replace("後", "后").replace("嘉佑", "嘉祐").lower()
 
 
 def digest(text):
@@ -129,7 +129,7 @@ def quotes(text):
     """引号里的古文，按省略号切开。太短的（四个字以内）到处都有，不比。"""
     out = []
     for q in re.findall(r"「([^」]+)」", text) + re.findall(r"“([^”]+)”", text):
-        out += [x for x in re.split(r"…+|\.{3,}|／|→|\n", q) if len(re.findall(r"[㐀-鿿]", x)) >= 5]
+        out += [x for x in re.split(r"…+|\.{3,}|／|→|\n", q) if len(re.findall(r"[㐀-鿿]", x)) >= 5 or len(re.findall(r"[A-Za-z]{2,}", x)) >= 3]
     return out
 
 
@@ -138,6 +138,8 @@ class Corpus:
         self.src = [(f, t, norm(t)) for f, t in src]
 
     def find(self, frag, around=70):
+        if not re.search(r"[㐀-鿿]", frag):
+            around = 260                        # 外文一个字母算一个字，70 只有十来个词，看不出前后
         """(档名, 前后文) 或 None。"""
         k = norm(frag)
         for f, t, n in self.src:
