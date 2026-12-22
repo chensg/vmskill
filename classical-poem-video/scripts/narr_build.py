@@ -2,6 +2,7 @@
 """讲述稿.md → narr.json（一句一条 VO）。两种稿子格式都认，自动判断：
 
   A. 表格版（《海底四十小時》）：  | 句号 | 旁白 | 画面 |      → VO_001、VO_002 …（句号三位）
+     旁白在哪一列看表头（| 镜 | 画面 | 旁白 | 查证 | 也行）；没有表头的按第二列
   B. 镜头段落版（《十三個冬天》）：**鏡12** 下面一行 > 甲｜乙   → VO_12a、VO_12b …（｜切句）
 
     python narr_build.py          # 生成 / 更新 narr.json，报出文字变了的条目
@@ -24,7 +25,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def parse(md):
-    rows = [(int(m.group(1)), m.group(2).strip()) for m in re.finditer(r"^\| (\d+) \| (.+?) \| .*\|$", md, re.M)]
+    rows, col = [], 1
+    for ln in md.splitlines():
+        if not ln.startswith("|"):
+            col = 1
+            continue
+        c = [x.strip() for x in ln.strip().strip("|").split("|")]
+        head = [i for i, x in enumerate(c) if "旁白" in x]
+        if head and not c[0].isdigit():
+            col = head[0]
+        elif c[0].isdigit() and len(c) >= 3 and len(c) > col:
+            rows.append((int(c[0]), c[col]))
     if rows:
         nums = [n for n, _ in rows]
         if nums != list(range(1, len(rows) + 1)):

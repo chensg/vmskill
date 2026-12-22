@@ -524,29 +524,6 @@ TEMPLATE = """# 《%s》发布文案
 - 音轨：中文 / English（`LANGS` 有两条时，简介里说一句怎么切音轨 ——
   多数观众不知道 YouTube 有这个菜单）
 
-## 小红书
-
-- 标题：
-- 标题：
-- 推荐用第 1 条，因为：
-- 话题：#
-（正文，前两行是钩子）
-
-## 抖音
-
-- 标题：
-- 标题：
-- 推荐用第 1 条，因为：
-- 话题：#
-
-## B站
-
-- 标题：
-- 标题：
-- 推荐用第 1 条，因为：
-- 话题：#
-（简介）
-
 ## YouTube
 
 - 标题：
@@ -583,12 +560,42 @@ TEMPLATE = """# 《%s》发布文案
 """
 
 
+# 别的平台的骨架：横竖版现在都只发 YouTube（用户 2026-09-09 定），要发才 `publish.py new 片名 --all`
+OTHERS = """## 小红书
+
+- 标题：
+- 标题：
+- 推荐用第 1 条，因为：
+- 话题：#
+（正文，前两行是钩子）
+
+## 抖音
+
+- 标题：
+- 标题：
+- 推荐用第 1 条，因为：
+- 话题：#
+
+## B站
+
+- 标题：
+- 标题：
+- 推荐用第 1 条，因为：
+- 话题：#
+（简介）
+
+"""
+
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "limits"
     if what == "limits":
         limits()
     elif what == "new":
-        print(TEMPLATE % (sys.argv[2] if len(sys.argv) > 2 else "片名"))
+        name = [x for x in sys.argv[2:] if x != "--all"]
+        print(TEMPLATE % (name[0] if name else "片名"))
+        if "--all" in sys.argv:
+            print(OTHERS)
     elif what == "check":
         if len(sys.argv) < 3:
             sys.exit("用法: python publish.py check 发布文案.md [--mono | --en-only | --reel] [--found]")

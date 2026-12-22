@@ -143,3 +143,9 @@ for (const [k,u] of Object.entries(srcs)) { await app.loadGraphData(await (await
   **AnyFlow 也是 H3**（它是 H3 的四步加速 LoRA）：写「MiniMax H3（AnyFlow 加速，本機生成）」，只写 AnyFlow 不算署名。
   `publish.py check` 读 `素材/生成/comfy_log.jsonl`：有 H3 记录而说明里没有 `MiniMax H3` 就报错；说明里出现 AnyFlow 却没有 `MiniMax H3` 也报。
 - Qwen-Image-2512 / SeedVR2 是 Apache-2.0，不要求署名；「画面为 AI 生成」那句照旧要写。
+
+## 影片提示词：只写要什么（写实片、卡通片一样）
+
+- 模型只认名词。写「no people」「nobody walks in」会把人招来，写「不要某物」会招来某物（12-17 靖康帝姬 10 镜乱入）。
+- 空镜用 `vid_prompts.py` 的 `EMPTY`，结尾会换成不提人、不提走路的那一句。
+- 出坏了换种子重跑（`anyflow.py clips <id> --redo --seed 7`），别往提示词里加禁令；两个种子都不行就退回静帧慢推。

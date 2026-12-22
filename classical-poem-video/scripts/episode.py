@@ -27,6 +27,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import facts  # noqa: E402  逐句核对的签字
+
 for _s in (sys.stdout, sys.stderr):        # stderr 也转：sys.exit("中文") 走它
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8")
@@ -36,12 +39,12 @@ AUD_EXT = (".mp3", ".wav", ".m4a")
 MEDIA_EXT = IMG_EXT + AUD_EXT + (".mp4", ".mov", ".webm", ".mkv", ".gif", ".tif", ".tiff", ".flac", ".ogg")
 # 这些名字的 mp4 不是上传件：留档件、检查片、段用文件、草稿
 SKIP_VIDEO = re.compile(r"多音轨|预览|預覽|检查|檢查|草稿|分部|段用|480p|_tmp|check", re.I)
-COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.py",
+COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.py", "el_tts.py",
           "comfy_gen.py", "el_web_image.py", "el_web_image.js", "upscale.py"]
 # Short 走讲述引擎（模板 + story_core）；长片走 film.py（整片合成）+ longfilm/ 里的生成工具
 BY_TYPE = {"short": ["story_core.py", "make_story_v.py", "film.py", "longfilm/anyflow.py", "longfilm/fvsr_batch.py"],
            "long": ["film.py"] + ["longfilm/" + f for f in ("pika_seedvr2.py", "run_pika.py", "mm_music.py", "sep_vocals.py",
-                                                           "frame_strips.py", "fish_en.py", "anyflow.py", "fvsr_batch.py", "vo_table.py")],
+                                                           "frame_strips.py", "fish_en.py", "anyflow.py", "fvsr_batch.py", "vo_table.py", "cover_long.py")],
            # 名句片：讲述引擎 + 参考图生影片（comfy_gen video 首幀写 @角色）+ Fish 女声 + 逐词字幕
            "quote": ["story_core.py", "make_story_v.py", "cue_words.py"]
                     + ["longfilm/" + f for f in ("fish_en.py", "mm_music.py", "sep_vocals.py")]}
@@ -171,7 +174,7 @@ def is_skeleton(path):
         text = open(path, encoding="utf-8").read()
     except OSError:
         return True
-    return not [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith(("#", ">"))]
+    return not [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith(("#", ">")) and not re.match(r"\|\s*(编号|-)", l)]
 
 
 def project_title(proj, cfgs):
@@ -244,9 +247,11 @@ def short_list(xs, n=4):
 # ---------------- new ----------------
 DOCS = {
     "讲述稿.md": "# {title}\n\n> 片型：{kind}。写完交给用户读一遍（门禁一），签字写进 build/segment_config.py 的 GATE_SCRIPT_OK。\n"
-                 "> 做法见 references/{fmt}。\n\n| 句号 | 旁白 | 画面 |\n|---|---|---|\n\n## 来源与待核\n",
-    "查证记录.md": "# {title}：查证记录\n\n> 越具体越要查。只认论文、专著、机构页、原始文献；查不到的写进「存疑」，不进稿子。\n\n"
-                   "## 来源\n\n## 事实（说法｜出处｜级别）\n\n## 存疑 / 没查到\n\n## 不能说的\n",
+                 "> 做法见 references/{fmt}。\n> 「查证」那一格写 查证记录.md 里的编号（F1 F2）；没有事实的句子写「感想」。\n\n"
+                 "| 镜 | 画面 | 旁白 | 查证 |\n|---|---|---|---|\n\n## 来源与待核\n",
+    "查证记录.md": "# {title}：查证记录\n\n> 越具体越要查。只认论文、专著、机构页、原始文献；查不到的写进「存疑」，不进稿子。\n"
+                   "> 原文下载成文本放 一手源/，引文写在「」里，facts.py 会逐条去比。\n" + facts.UNSIGNED + "\n\n"
+                   "## 来源\n\n## 事实\n\n| 编号 | 事实 | 原文 | 出处 | 可信度 |\n|---|---|---|---|---|\n\n## 存疑 / 没查到\n\n## 不能说的\n",
     "素材处理说明.md": "# {title}：素材处理说明\n\n> 手写。`素材来源.md` 由 `credits` 自动生成、会被重写，处理过程写在这里。\n\n"
                        "## 这一支的三条轴\n\n- 运镜：\n- 配乐：\n- 图从哪儿来：\n\n## 逐镜处理\n\n## 妥协与留的口子\n",
 }
@@ -352,12 +357,16 @@ def cmd_status(proj):
     docs = [p for p in docs if not re.search(r"(?i)_en\.md$", p)] or docs      # 英文稿不算「最新的稿子」
     def stamp(p):
         return datetime.datetime.fromtimestamp(os.path.getmtime(p)).strftime("%m-%d %H:%M")
-    print("稿子    %s；查证记录 %s" % (
+    fst, fmsg = facts.state(proj)
+    print("稿子    %s；查证记录 %s；逐句核对：%s" % (
         ("%s（%s，共 %d 份）" % (os.path.basename(docs[0]), stamp(docs[0]), len(docs))) if docs else "没有讲述稿",
         "没有" if not os.path.isfile(os.path.join(proj, "查证记录.md"))
-        else "只有骨架（还没写）" if is_skeleton(os.path.join(proj, "查证记录.md")) else "有"))
+        else "只有骨架（还没写）" if is_skeleton(os.path.join(proj, "查证记录.md")) else "有",
+        fmsg))
     if not docs:
         nxt.append("写讲述稿")
+    elif fst != "ok" and not find_videos(proj):
+        nxt.append("逐句核对原文（facts.py），再交给用户读稿")
 
     if os.path.isfile(os.path.join(proj, "build", "film_config.py")):
         print("配置    build/film_config.py（长片，走 film.py）：逐镜缺什么跑 `python film.py check --proj <项目目录>`")
@@ -581,6 +590,12 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
         add(os.path.isfile(os.path.join(proj, "素材来源.md")), "素材来源", "有 素材来源.md",
             "用了找来的素材，却没有 素材来源.md —— 在 %s 里跑 `python %s credits` 导出，署名要跟着片子走"
             % (os.path.relpath(d, proj), tpl))
+    if kind != "quote":
+        fst, fmsg = facts.state(proj)
+        if fst == "absent":                     # 12-23 之前的片子没有这一步，只提醒
+            res.append(("提醒", "逐句核对", fmsg + "：facts.py 会把每句旁白和原文摆在一起，发之前值得过一遍"))
+        else:
+            add(fst == "ok", "逐句核对", fmsg, fmsg + " —— 跑 facts.py，对着 核對表.md 重读一遍再 sign")
     for d, c in cfgs:
         for k, name in (("GATE_SCRIPT_OK", "门禁一"), ("GATE_PREVIEW_OK", "门禁二")):
             if kind == "short" and name == "门禁二":

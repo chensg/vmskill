@@ -26,6 +26,7 @@ python episode.py new <项目目录> --type long --title 片名
 | `fvsr_batch.py` | 放大：`素材/影片_720/` → FlashVSR+ → `素材/影片/` 1080p | 不改 |
 | `run_pika.py` + `pika_seedvr2.py` | 旧路线：Pika 8 步 HD → SeedVR2。要首尾两帧的镜还用它（`--up none` 再走 `fvsr_batch.py`） | 不改 |
 | `mm_music.py` | 本机 MiniMax Music3 出纯音乐 | 不改 |
+| `cover_long.py` | 中英封面，读 `film_config.py` 的 `COVERS` | 不改 |
 | `frame_strips.py` | 影片抽帧条，拼总表看一眼 | 不改 |
 | `sep_vocals.py` | 配乐里有没有人声，出去人声版 | 不改 |
 | `fish_en.py` | 英文旁白（Fish，过提亮 EQ） | 不改 |

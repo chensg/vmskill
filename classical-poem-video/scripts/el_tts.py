@@ -75,14 +75,37 @@ def fixes():
     return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
 
 
+def narr_rows():
+    """[{vo, txt, say?}]：narr.json → segment_config.py 的 NARR（Short）→ vo_lines.json（长片）。
+
+    say＝真正送去念的字（同音字、简体），豆包那条线写在 vo_lines.json 里；核读音要拿它比，拿字幕比会报一堆同音字。
+    12 月起的片子没有 narr.json，`asr` 因此跑不了，每支各写了一份 asr_check.py（至少七份）。"""
+    p = os.path.join(HERE, "narr.json")
+    if os.path.exists(p):
+        return json.load(open(p, encoding="utf-8"))
+    vl = next((q for q in (os.path.join(HERE, "vo_lines.json"), os.path.join(HERE, "..", "vo_lines.json")) if os.path.exists(q)), None)
+    table = [dict(vo=v["id"], txt=v["txt"], say=v.get("say") or v["txt"]) for v in json.load(open(vl, encoding="utf-8"))] if vl else []
+    cfg = os.path.join(HERE, "segment_config.py")
+    if os.path.exists(cfg):
+        import ast
+        say = {v["vo"]: v["say"] for v in table}
+        for n in ast.parse(open(cfg, encoding="utf-8").read()).body:
+            if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "NARR":
+                return [dict(vo=x["vo"], txt=x["txt"].replace("‖", ""), say=(x.get("say") or say.get(x["vo"]) or x["txt"]).replace("‖", ""))
+                        for x in ast.literal_eval(n.value)]
+    if not table:
+        sys.exit("!!! 找不到旁白表：narr.json、segment_config.py 的 NARR、vo_lines.json 都没有")
+    return table
+
+
 def lines(lang):
-    """[(vo, 送进 TTS 的文字)]。中文读 narr.json；英文按编号对上 ../讲述稿_en.md。"""
-    narr = json.load(open(os.path.join(HERE, "narr.json"), encoding="utf-8"))
+    """[(vo, 送进 TTS 的文字)]。中文读旁白表（narr_rows）；英文按编号对上 ../讲述稿_en.md。"""
+    narr = narr_rows()
     cfg = fixes().get(lang, {})
     if lang == "zh":
         # 年份「二〇一一」送 TTS 一律写成「二零一一」（字幕不变）：2026-10-20 豆包把「二〇一一年」读成「二千一一年」，
         # 而转写会把两种读法都写成「2011年」，核对拦不住。ElevenLabs 读「零」也对，所以默认就换。
-        out = [(n["vo"], cfg.get("fix", {}).get(n["vo"], n["txt"].replace("〇", "零"))) for n in narr]
+        out = [(n["vo"], cfg.get("fix", {}).get(n["vo"], (n.get("say") or n["txt"]).replace("〇", "零"))) for n in narr]
     else:
         en = dict(re.findall(r"^(\d{2,3}[a-g]?)\. (.+)$",
                              open(os.path.join(HERE, "..", "讲述稿_en.md"), encoding="utf-8").read(), re.M))
@@ -283,7 +306,7 @@ def whisper(path, lang):
 def asr(lang, names, local=False):
     vo_dir = DIRS[lang][0]
     src = dict(lines(lang))
-    narr_txt = {n["vo"]: n["txt"].replace("｜", "") for n in json.load(open(os.path.join(HERE, "narr.json"), encoding="utf-8"))}
+    narr_txt = {n["vo"]: n["txt"].replace("｜", "") for n in narr_rows()}
     p = os.path.join(HERE, "vo_asr.json" if lang == "zh" else "vo_en_asr.json")
     res = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
     for vo in src:

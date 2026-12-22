@@ -14,8 +14,11 @@ SHORT = os.path.isfile(os.path.join(HERE, "segment_config.py")) and not os.path.
 # Short（竖版）：id＝镜号 01、02…，首帧 素材/生成/01.png，用 anyflow.py clips 出；秒数每次向讲述引擎现要，别手抄 sync 的数字
 PREFIX = "" if SHORT else "G"          # 影片和首帧图的档名前缀：素材/影片/G<镜号>.mp4；和 film_config.py 的 VID_PREFIX 一致
 
-END = (" Natural, small, restrained, realistic human motion; every person stays the same person, "
-       "nobody's appearance or age changes; no new people appear. Anyone who walks moves forward in the direction they are facing; nobody walks backward.")
+# **只写要什么，不写「不要什么」**：写「no new people」「nobody walks in」，模型只认得名词，反而把人招来（12-17 靖康帝姬 10 镜乱入）。
+# 出坏了换种子重跑，别往提示词里加禁令。没有人的镜用 EMPTY：结尾会换成不提人的那一句。
+END = (" Natural, small, restrained, realistic human motion; each person keeps the same face, clothes and age. "
+       "Anyone who walks moves forward in the direction they are facing. One single continuous shot, the framing stays the same.")
+END_EMPTY = " One single continuous shot, the framing stays the same."
 
 # 卡通片（references/cartoon.md）：CARTOON = True，PREFIX 改 "S"（首帧直接用 素材/生成/S<n>.png，film_config 的 VID_PREFIX 也改 "S"）。
 # 画风句放在最前面，「realistic」那句换掉——11-22 四镜实测这样粗线和平涂守得住。
@@ -28,7 +31,7 @@ if CARTOON:
            "Anyone who walks moves forward in the direction they are facing.")
 CAM = " The camera is almost still, a very slow gentle push in."
 STILL = " The camera stays almost still."
-EMPTY = " No person appears anywhere in the frame at any time."
+EMPTY = " A quiet, empty place where only the light, the wind and the weather move."
 
 V = {}  # id → (镜号, 首帧, 尾帧 or None, 提示词, 秒数覆盖 or None)
 
@@ -36,7 +39,8 @@ V = {}  # id → (镜号, 首帧, 尾帧 or None, 提示词, 秒数覆盖 or Non
 def add(shot, prompt, cam=CAM, id=None, first=None, secs=None, last=None):
     id = id or PREFIX + shot
     head = "Use <Picture 1> as the first frame and <Picture 2> as the last frame. " if last else "Use <Picture 1> as the first frame. "
-    V[id] = (shot, first or PREFIX + shot, last, (CARTOON_HEAD if CARTOON else "") + head + prompt + cam + END, secs)
+    V[id] = (shot, first or PREFIX + shot, last, (CARTOON_HEAD if CARTOON else "") + head + prompt + cam
+             + (END_EMPTY if EMPTY in prompt and not CARTOON else END), secs)
 
 
 # ---- 填：一镜一条。只写「动什么」，画面里有什么首帧图已经定了；声音写在 Audio: 后面 ----

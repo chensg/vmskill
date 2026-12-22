@@ -50,6 +50,10 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 | 一 | **讲述稿人工确认** | 把稿子交给用户读一遍 | 哪句是废话、哪个转折跳了、结尾是不是在替观众下结论 |
 | 二 | **只有字幕+声音的检查片** | `python make_story_*.py preview` 出片，交给用户听 | 旁白好不好听、断句与气口、字幕跟不跟得上、**片长** |
 
+**交给用户读稿之前，先逐句核对**：`python facts.py <项目目录>` 出 `核對表.md`，把每句旁白和它的原文摆在一起。
+对着原文重读一遍，看先后、人物、数字、谁做的，改完 `facts.py <项目目录> sign "改了哪几处"`。
+引文没错、说法却写反了，机器看不出来（《李清照》v1 两批书箱先后写反，一路做到成片）。没签、或签完又改了稿，`deliver` 会拦。
+
 脚本里是 `GATE_SCRIPT_OK` / `GATE_PREVIEW_OK` 两个字符串，**留空就拦住 `budget`**（出图前那一步）。
 写人话，不写 `True`。第二道经常直接改数字：《经度》段五估 138.0s，旁白实测 130.5s。
 有平台硬线时这个差额是致命的，而它只在这个窗口里看得见。见 `references/storytelling.md` 第〇节。
@@ -167,6 +171,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 
 | 什么时候 | 读哪份 |
 |---|---|
+| 选题、起标题、定片长 | `references/topic.md` |
 | 做 Short（新做法七条、`TOP_BAR` / `TIGHT_PACING` / `MUSIC_HP`） | `references/format-short-v2.md` |
 | 名句片（参考图生影片、Fish 女声、逐词字幕、TikTok/IG 规则） | `references/quote-reel.md` |
 | 做横版长片：分章、章节卡、简介时间码的规矩 | `references/format-long-chapters.md` |
@@ -208,8 +213,9 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - 出图与生成：`comfy_gen.py` + `comfy/`、`el_web_image.py` / `.js`、`upscale.py`
 - 卡通片：`cartoon_jobs.py`（配置 `presets/cartoon_config.py`）、`qwen_edit.py`（Qwen-Image-Edit-2511 参考图出图 / 修图）
 - 素材与下载：`chatcut_dl.py`、`sort_downloads.py`、`music_index.py`、`sfx_index.py`
+- 查证：`facts.py`（逐句核对，出 `核對表.md`、签字）
 - 开片 / 看状态 / 交付检查：`episode.py`（预设在 `presets/`）
-- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片（横竖版都行）和主持人对口型、`fvsr_batch.py` 放大、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
+- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片（横竖版都行）和主持人对口型、`fvsr_batch.py` 放大、`cover_long.py` 封面、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
 - 发布与长任务：`publish.py`、`runlog.py`
 
 每个脚本的命令和注意事项见 `references/scripts.md`。回归测试在仓库根 `tests/`。

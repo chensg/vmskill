@@ -19,14 +19,15 @@
 | `make_v.py` | 诗词模式竖版 / MV，内含《雨霖铃》的完整配置 |
 | `lyric_sync.py` | MV 对轴：`probe` → `spans` / `snap` / `lrc` → `check` → `proof`（必须听一遍） |
 | `narr_build.py` | 讲述稿.md → narr.json（一句一条 VO）。表格版（`\| 句号 \| 旁白 \| 画面 \|`）和镜头段落版（`**鏡N**` + `> 甲｜乙`）都认 |
-| `el_tts.py` | ElevenLabs 旁白：`gen zh/en` 逐条生成（重出时自动清 _orig/_raw 旧件）、`asr zh/en` 转写分类核对、`credits` 查额度 |
+| `facts.py` | 逐句核对：每句旁白＋查证记录那一条＋原文前后文 → `核對表.md`；`sign "改了哪几处"` 签字，带稿子指纹。引文先折成简体再比，剩下的提醒多半是真出入 |
+| `el_tts.py` | `asr zh --local` 核读音，**任何来源的中文旁白都能用**（旁白表自己找：narr.json → segment_config 的 NARR → vo_lines.json 的 say）。ElevenLabs 旁白：`gen zh/en` 逐条生成（重出时自动清 _orig/_raw 旧件）、`asr zh/en` 转写分类核对、`credits` 查额度 |
 | `vo_trim.py` | 剪 TTS 每条头尾自带的静音。**讲述片下载完旁白、`sync` 之前必跑**。账本 `_trimmed.json` 认得出重出过的新录音（不再拿旧原件盖掉） |
 | `el_web_image.py` / `.js` | ElevenLabs 网页版出图：任务书 → 压缩提示词 → 页面里提交与收 2K 原图 → 下载 |
 | `comfy_gen.py` + `comfy/*.api.json` | 本机 ComfyUI：`start`／`check`；`image`（`--fast`/`--variants` 进候选，`promote` 转正，`sheet` 联络表）；`video`（缺首帧自动补 4 步、硬切当场报，`strip` 帧条；首幀写 `@角色名` 走参考图生影片 h3_r2v）；`upscale`（SeedVR2 / lanczos / `--fvsr` FlashVSR+ Base tc2）；`notes` 生成记录。每次生成记进 `素材/生成/comfy_log.jsonl`。影片秒数用引擎的 `vidplan write` 算 |
 | `upscale.py` | 档案照片 EDSR ×2 超分（OpenCV，CPU）。中文路径安全；单进程（OpenCV 自己吃满线程，多进程反而慢 3 倍） |
 | `vo_split.py` | 把一整条真人朗读切成一句一个文件 |
 | `music_index.py` / `sfx_index.py` | 素材库（`ani/_素材库/`）。`music_index.py find --dur <片长>` 是查库入口 |
-| `publish.py` | 发布文案骨架 + 量各平台标题截断位置 |
+| `publish.py` | 发布文案骨架（只有 YouTube；要别的平台加 `--all`） + 量各平台标题截断位置 |
 | `sort_downloads.py` | 把浏览器下载来的一堆文件归到脚本要找的位置 |
 | `chatcut_dl.py` | ChatCut 生成物落地：`page` 出下载页（`<a>` 点击，首条后停 4 秒等授权）＋清单 `.json`（记出页时刻）；`wait` 只收出页之后落地、大小已稳定的文件（认 ` (N)`、`.mp3.mp3`），齐了复制进项目，久等不齐自动出**只含缺件**的补下载页 |
 | `runlog.py` | **长任务一律用它跑**（渲染、等下载、重渲全片）：步骤文件 `== 步骤名` 分段，一步失败即停；主日志记时间/成败/每步末几行，末行 `RUNLOG DONE/FAILED/STOPPED`；`.pid` 锁防同一件事起两份；`stop` 连子进程整棵树停（TaskStop 只停外层 shell，2026-11-02 旧脚本因此自己跑完、覆盖了全片）；`status` 看进度 |
@@ -56,6 +57,7 @@
 | `presets/vid_prompts.py` / `music_prompts.py` | 影片镜动作提示词、各段配乐描述的模板 |
 | `cartoon_jobs.py` + `qwen_edit.py` | 卡通片出图：`refs` 定妆、`shots` 分镜（人物＝编辑模型拿定妆图当参考，空镜＝纯文生图）、`up` 静帧放大、`sheet` 联络表。配置 `presets/cartoon_config.py`，细则 `cartoon.md`。回归 `tests/test_cartoon_jobs.py` |
 | `longfilm/vo_table.py` | 讲述稿 → `vo_lines.json`：一镜一条（同镜几行自动接起来）、去掉【觀點 N】（主持畫外）〔出处〕、换同音字；列出看法句和超长的主持镜 |
+| `longfilm/cover_long.py` | 长片封面：读 `film_config.py` 的 `COVERS`，压暗、排字、量字底亮度、查右下角片长、压到 2MB、另存 320px 小图 |
 | `longfilm/anyflow.py` | **现用的影片路线**：`clips` 图生影片、`host` 主持人对口型（MiniMax H3＋AnyFlow 四步，1280×704）。显卡红线用 `comfy_gen.py` 那套，每条记进 `comfy_log.jsonl`。`--plan` 不碰显卡。回归 `tests/test_host.py` |
 | `longfilm/run_pika.py` + `pika_seedvr2.py` | 本机 Pika 8 步 HD → SeedVR2 1080p，按 `vid_prompts.py` 逐条跑，已有成品跳过。工作流在 `comfy/video_pika_h3_*.json`。`pika_seedvr2.py --up none` 只出 1280x704 原片。卡通片用 `vid_prompts.py` 的 `CARTOON = True` |
 | `longfilm/fvsr_batch.py` | **默认放大**（11-19）：`素材/影片_720/G*.mp4` 逐条 FlashVSR+ Base tc2 → `素材/影片/` 1920×1080，带原片环境声，已有跳过。路径常量 `FV` 指本机安装 |
