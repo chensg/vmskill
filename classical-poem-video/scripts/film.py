@@ -76,6 +76,7 @@ DEFAULTS = dict(
     HOST_PREFIX="H", HOST_ZOOM={},    # {镜号: 1.10}：每次出镜裁得略不同，不像同一张图反复用
     HOST_FOCUS=(0.66, 0.42),          # 放大时对准哪里（主持人坐画面右三分之一）
     HOST_IMAGE=None, HOST_LOOK="", HOST_ACT={},     # anyflow.py host 用：定稿图、外貌一句、{镜号: 这一句的表情}
+    HOST_IMAGES={}, HOST_LOOKS={},    # 换机位的那几镜：{镜号: 另一张底图}、{镜号: 那张图里她在哪、多近}；没写的用上面两个
     # 包装（燈下說故人 那一版）：烧录字幕、左上角两行小标签（出处／主持人名字）
     BURN_SUBS=False, SUB_MAX=24, SUB_SIZE=60, SUB_Y=965, TAGS={}, TAG_SECS=4.0,
     SAY_SUBS=[],                      # vo_table.py 用：[(原字, 同音字)]，只改念的文本，字幕不动
@@ -1048,7 +1049,7 @@ def sub_events(T, t0=0.0, t1=None):
 def cmd_check(T):
     bad = 0
     names = {s["n"] for s, _, _ in T.spans}
-    for tab in ("SPEC", "CARD_BG", "CLIPS", "LABEL_NOTE", "CARD_EN", "TAGS", "HOST_ZOOM", "HOST_ACT"):
+    for tab in ("SPEC", "CARD_BG", "CLIPS", "LABEL_NOTE", "CARD_EN", "TAGS", "HOST_ZOOM", "HOST_ACT", "HOST_IMAGES", "HOST_LOOKS"):
         stray = sorted(k for k in getattr(C, tab) if k not in names)
         if stray:                     # SPEC["5"] 写成了 "5"，稿子里是 "05"：原来静默不生效
             print("  !! %s 里这些镜号稿子里没有：%s" % (tab, "、".join(map(str, stray)))); bad += 1

@@ -102,9 +102,10 @@ def host_jobs(shots):
     if bad:
         sys.exit("!!! 稿子里这些不是 [主持] 镜：%s（有：%s）" % ("、".join(bad), "、".join(sorted(known)) or "一个都没有"))
     rows = [s for s in rows if not shots or s["n"] in shots]
-    img = F.C.HOST_IMAGE and F.P(F.C.HOST_IMAGE)
-    if not img or not os.path.isfile(img):
-        sys.exit("!!! film_config.py 的 HOST_IMAGE 没写或不在（主持人定稿图，闭着嘴的那张）：%s" % img)
+    pic = lambda n: (lambda x: x and F.P(x))(F.C.HOST_IMAGES.get(n) or F.C.HOST_IMAGE)      # 换了机位的镜用自己那张
+    for s in rows:
+        if not pic(s["n"]) or not os.path.isfile(pic(s["n"])):
+            sys.exit("!!! 镜 %s 的主持人底图没写或不在（film_config.py 的 HOST_IMAGES / HOST_IMAGE，闭着嘴的那张）：%s" % (s["n"], pic(s["n"])))
     mute = [s["n"] for s in rows if not str(F.C.HOST_ACT.get(s["n"], "")).strip()]
     if mute:
         sys.exit("!!! 这些主持镜在 HOST_ACT 里没写表情：%s —— 一句一条英文，写这句话她心里怎么想、眼神和头怎么动" % "、".join(mute))
@@ -119,8 +120,8 @@ def host_jobs(shots):
         if L > F.HOST_MAX:
             sys.exit("!!! 镜 %s 的旁白 %.1f 秒，一段对口型最多 %.1f 秒：在稿子里拆成 %sa / %sb" % (s["n"], L, F.HOST_MAX, s["n"], s["n"]))
         n = min(MAXF, grid(math.ceil((LEAD / FPS + L + F.C.GAP + 0.05) * FPS)))
-        jobs.append(dict(name=F.C.HOST_PREFIX + s["n"], shot=s["n"], first=img, frames=n, audio=vo,
-                         prompt=HOST_PROMPT.format(look=F.C.HOST_LOOK or LOOK, act=F.C.HOST_ACT[s["n"]].strip(), line=s["vo"]["txt"])))
+        jobs.append(dict(name=F.C.HOST_PREFIX + s["n"], shot=s["n"], first=pic(s["n"]), frames=n, audio=vo,
+                         prompt=HOST_PROMPT.format(look=F.C.HOST_LOOKS.get(s["n"]) or F.C.HOST_LOOK or LOOK, act=F.C.HOST_ACT[s["n"]].strip(), line=s["vo"]["txt"])))
     return jobs
 
 
@@ -220,7 +221,7 @@ def main():
     print("%d 条，已有跳过 %d，要跑 %d 条、%d 帧，估 %.0f 分钟" % (len(jobs), len(jobs) - len(todo), len(todo), sum(j["frames"] for j in todo),
                                                        sum(j["frames"] for j in todo) * 1.4 / 60 + (4 if todo else 0)))
     for j in todo:
-        print("  %-6s 鏡%-4s %3d 帧 %5.2f 秒%s" % (j["name"], j["shot"], j["frames"], j["frames"] / FPS, "  对口型" if j["audio"] else ""))
+        print("  %-6s 鏡%-4s %3d 帧 %5.2f 秒%s" % (j["name"], j["shot"], j["frames"], j["frames"] / FPS, "  对口型  底图 " + os.path.basename(j["first"]) if j["audio"] else ""))
     if a.plan:
         with open(os.path.join(build, "_anyflow_plan.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump({j["name"]: workflow(j["name"], j["prompt"], j["frames"], a.seed, j["name"] + ".png", j["audio"] and j["name"] + ".wav")

@@ -49,6 +49,8 @@ OPEN_VIDEO = 30.0                            # 开头 30 秒每一镜都要是�
 # HOST_IMAGE = r"D:\ani\虚拟主持人\v4\原图_年轻不笑.png"    # 蘇芸定稿图
 # HOST_ACT = {"01": "An affectionate, playful question. Her eyebrows lift a little, she waits a beat."}   # 每句单独写表情（英文）
 # HOST_ZOOM = {"09": 1.10, "24": 1.12}       # 每次出镜裁得略不同
+# HOST_IMAGES = {"04": "素材/生成/H_全.png"}  # 换机位：这几镜用另一张底图（同一间书房，侧前方近景 / 拉远的全景）
+# HOST_LOOKS = {"04": "The SAME Chinese presenter as in the first image, seated a little right of centre in a wide view of her study,"}
 
 # ---- 包装 ----
 BURN_SUBS = False                            # True = 烧录字幕（主持人版用；SUB_MAX 配 17）

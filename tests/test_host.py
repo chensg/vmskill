@@ -219,6 +219,20 @@ def main():
         ok("tiny greeting nod" in pr and "咱們先聽一段舊事" in pr and "觀點" not in json.dumps(plan, ensure_ascii=False), "提示词里有这一句的表情和台词，没有稿子标记")
         ok(g.get("11", {}).get("inputs", {}).get("conditioning") == ["31", 0] and g.get("31", {}).get("inputs", {}).get("frame_idx") == 0
            and g.get("11", {}).get("inputs", {}).get("model") == ["6", 0], "音频锚在第 0 帧，采样走 AnyFlow 四步")
+        alt = CONFIG + 'HOST_IMAGES = {"03": "素材/生成/側.png"}\nHOST_LOOKS = {"03": "The SAME presenter, close, turned three quarters,"}\n'
+        put("build/film_config.py", alt)
+        rc, o = run("longfilm/anyflow.py", p, "host", "--plan", "--redo")
+        ok(rc != 0 and "Traceback" not in o and "03" in o and "側.png" in o, "换机位的底图不在：不肯跑，点名镜 03 和文件")
+        shutil.copy(os.path.join(p, "素材/host.png"), os.path.join(p, "素材/生成/側.png"))
+        rc, o = run("longfilm/anyflow.py", p, "host", "--plan", "--redo")
+        plan2 = json.load(open(os.path.join(p, "build", "_anyflow_plan.json"), encoding="utf-8")) if rc == 0 else {}
+        say = lambda k: plan2.get(k, {}).get("7", {}).get("inputs", {}).get("prompt", "")
+        ln = {x.split()[0]: x for x in o.splitlines() if x.strip().startswith("H0")}
+        ok(rc == 0 and "側.png" in ln.get("H03", "") and "host.png" in ln.get("H01", ""), "HOST_IMAGES：只有镜 03 换底图，镜 01 照旧")
+        ok("three quarters" in say("H03") and "three quarters" not in say("H01") and "on the right of the frame" in say("H01"), "HOST_LOOKS：也只改镜 03")
+        put("build/film_config.py", alt.replace('HOST_IMAGES = {"03"', 'HOST_IMAGES = {"3"'))
+        rc, o = run("film.py", p, "check")
+        ok("HOST_IMAGES" in o and "稿子里没有" in o, "HOST_IMAGES 镜号写错：check 点名")
         put("build/film_config.py", CONFIG.replace(', "03": "Quiet, her eyes soften, no smile."', ""))
         rc, o = run("longfilm/anyflow.py", p, "host", "--plan", "--redo")
         ok(rc != 0 and "Traceback" not in o and "HOST_ACT" in o and "03" in o, "有一句没写表情：不肯跑，点名镜 03")
