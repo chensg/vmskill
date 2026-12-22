@@ -11,6 +11,7 @@ VMSKILL_SCRIPTS 指到一份故意改坏的副本，可以验这套测试自己�
 
 要 ffmpeg / ffprobe 在 PATH 上，约一分钟。
 """
+import json
 import os
 import re
 import shutil
@@ -168,6 +169,23 @@ def test_deliver(tmp):
     f, rc, _ = deliver(p, "--video", stem + ".mp4")
     ok("成片" not in f, "--video 指定成片")
 
+    # Short 现行做法：只中文、字幕烧录、免门禁二。以前 8 支已交付的全被误报「没有 SRT」
+    burn = CFG.replace('["zh", "en"]', '["zh"]').replace('"豁免：默认不出检查片"', '""') + 'SUB_MODE = "burn"\n'
+    cfgp, ass = os.path.join(p, "build", "segment_config.py"), os.path.join(p, "build", "sub.ass")
+    for x in (".srt", ".en.srt", "_音轨_eng.m4a"):
+        os.remove(stem + x)
+    write(cfgp, burn); write(ass, "[Events]\nDialogue: 0,0:00:00.10,0:00:02.00,M,,0,0,0,,一\n")
+    f, _, _ = deliver(p)
+    ok(not (f & (CORE | {"字幕烧录"})), "只中文＋烧录：不加 --mono 也不要 SRT、英文轨、门禁二（报了 %s）" % sorted(f & (CORE | {"字幕烧录"})))
+    write(ass, "[Events]\n")
+    expect(p, "字幕烧录", "烧录却没有一条字幕")
+    os.remove(ass)
+    expect(p, "字幕烧录", "烧录却没有 sub.ass")
+    write(cfgp, burn.replace('"burn"', '"srt"'))
+    expect(p, "字幕zh", "外挂字幕的 Short 没有 SRT：照旧报")
+    write(cfgp, burn.replace('"2026-01-01 用户：过"', '""')); write(ass, "Dialogue: x\n")
+    expect(p, "门禁", "Short 门禁一没签：照旧报")
+
     print("deliver：长片")
     p, stem = project(tmp, "长片", "long", dur=240.0)
     f, rc, out = deliver(p)
@@ -216,6 +234,55 @@ def test_status(tmp):
         write(os.path.join(p, "素材", f), "x")
     out = subprocess.run([sys.executable, EP, "status", p], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     ok("影片 1" in out, "素材/ 计数不进 _work、不数非媒体文件：影片 1（%s）" % (re.findall(r"影片 \d+", out) or "没找到"))
+
+
+def test_vertical(tmp):
+    print("竖版出影片")
+    p = os.path.join(tmp, "竖版"); b = os.path.join(p, "build")
+    subprocess.run([sys.executable, EP, "new", p, "--type", "short"], capture_output=True)
+    def run(*a):
+        r = subprocess.run([sys.executable, "-X", "utf8"] + list(a), cwd=b, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return r.returncode, r.stdout + r.stderr
+    cfgp = os.path.join(b, "segment_config.py")
+    base = open(cfgp, encoding="utf-8").read().replace("NARR = [\n", 'NARR = [\n    {"vo": "VO_01", "shot": 1, "txt": "一句"}, {"vo": "VO_02", "shot": 2, "txt": "兩句"},\n', 1)
+    write(cfgp, base)
+    open(os.path.join(b, "vid_prompts.py"), "a", encoding="utf-8").write('\nadd("01", "x")\nadd("02", "y")\n')
+    rc, o = run("anyflow.py", "clips", "--plan")
+    ok(rc != 0 and "还缺 2 条旁白" in o, "旁白没录齐：不给秒数，anyflow 不肯排")
+    os.makedirs(os.path.join(b, "vo"), exist_ok=True)
+    for v, d in (("VO_01", 4), ("VO_02", 6)):
+        ff("-f", "lavfi", "-i", "sine=frequency=330:duration=%d" % d, os.path.join(b, "vo", v + ".mp3"))
+    rc, o = run("anyflow.py", "clips", "--plan")
+    plan = json.load(open(os.path.join(b, "_anyflow_plan.json"), encoding="utf-8")) if rc == 0 else {}
+    g = {k: v["7"]["inputs"] for k, v in plan.items()}
+    durs = json.load(open(os.path.join(b, "shot_durs.json"), encoding="utf-8")) if rc == 0 else {}
+    ok(sorted(g) == ["01", "02"] and all((x["width"], x["height"]) == (704, 1280) for x in g.values()), "两镜都是 704×1280" + ("" if rc == 0 else o[-500:]))
+    ok(bool(g) and all(g[k]["length"] % 17 == 5 and g[k]["length"] / 24 >= durs[str(int(k))] + 0.5 for k in g), "帧数 17k+5，盖得住镜长＋余量")
+    ff("-f", "lavfi", "-i", "sine=frequency=330:duration=9", os.path.join(b, "vo", "VO_01.mp3"))
+    run("anyflow.py", "clips", "--plan")
+    g2 = json.load(open(os.path.join(b, "_anyflow_plan.json"), encoding="utf-8"))
+    ok(bool(g) and g2["01"]["7"]["inputs"]["length"] > g["01"]["length"], "旁白重录变长：帧数自己跟着变，不用手抄")
+    for f, w, h in (("影片_720/01.mp4", 704, 1280), ("影片_720/02.mp4", 1280, 704), ("影片_720/01_v1.mp4", 704, 1280)):
+        q = os.path.join(p, "素材", f); os.makedirs(os.path.dirname(q), exist_ok=True); video(q, w, h, 1.0)
+    rc, o = run("fvsr_batch.py", "--plan")
+    ok("裁 704x1252 → 1080x1920 → 素材/影片_1080" in o and "裁 1252x704 → 1920x1080 → 素材/影片" in o and "01_v1" not in o,
+       "放大：横竖版各走各的尺寸和目录，旧版不放大")
+    rc, o = run("fvsr_batch.py", "--plan", "--out", "影片_720")
+    ok(rc != 0 and "盖掉原片" in o, "输出目录和输入相同：不肯跑")
+    for n, d in (("01", 7.0), ("02", 9.0)):
+        q = os.path.join(p, "素材", "影片_1080", n + ".mp4"); os.makedirs(os.path.dirname(q), exist_ok=True); video(q, 1080, 1920, d)
+    ok("镜 1 的素材段只有" in run("make_story_v.py", "check")[1], "影片比旁白短：check 报")
+    slow = base.replace("for c in CLIPS:\n", 'CLIPS[0]["slow"] = True\nfor c in CLIPS:\n', 1)
+    write(cfgp, slow)
+    o = run("make_story_v.py", "check")[1]
+    ok("镜 1 的素材段" not in o and "Traceback" not in o, "slow=True：按旁白放慢，不再报")
+    video(os.path.join(p, "素材", "影片_1080", "01.mp4"), 1080, 1920, 3.0)
+    ok("要放慢" in run("make_story_v.py", "check")[1], "要放慢 3 倍：超过上限，照样拦")
+    st = subprocess.run([sys.executable, EP, "status", p], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    ok("素材 2/2" in st and "门禁一（build）" in st and "出片" not in st.split("下一步")[-1], "status：数得出影片，门禁一没签时不说「出片」")
+    q = os.path.join(tmp, "只有稿子"); write(os.path.join(q, "讲述稿.md"), "# 稿\n正文\n")
+    st = subprocess.run([sys.executable, EP, "status", q], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split("下一步")[-1]
+    ok("门禁一" in st and "出片" not in st, "只有稿子：下一步是门禁一，不是出片")
 
 
 def test_new(tmp):
@@ -304,6 +371,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="episode_")
     try:
         test_new(tmp)
+        test_vertical(tmp)
         test_status(tmp)
         test_deliver(tmp)
     finally:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""__TITLE__ —— Short，新做法七条（2026-11-07），竖版 1080x1920、外挂 SRT、中英双语。
+"""__TITLE__ —— Short，新做法七条（2026-11-07），竖版 1080x1920、只中文、字幕烧录、全影片镜（12 月起的做法）。
 
 由 `episode.py new --type short` 生成，放在 <项目>/build/segment_config.py，模板 make_story_v.py 不用改。
 带「填」的都要改；其余是这一型定下来的值，改之前先看 references/format-short-v2.md。
@@ -53,14 +53,18 @@ GRADE = ""
 MOTION = "kenburns"
 PLATE_COLOR = "black"
 VIDEO_FIT = "crop"
-SRC_NATIVE = None                            # 填：出图后按 ffprobe 量到的实际尺寸
 IMG_SOURCE = "generated"
 CREDITS = {}                                 # 找来的图每张登记：{"实物/x.jpg": {"title","source","holder","license","url"}}
-CLIPS = [
+# 缺省每镜一条影片：素材/影片_1080/01.mp4…（anyflow.py clips → fvsr_batch.py）。镜数跟着 NARR 走
+CLIPS = [dict(video="影片_1080/%02d.mp4" % n, ss=0, to="full") for n in range(1, max([x["shot"] for x in NARR] or [0]) + 1)]
+# 影片比旁白短一点（Muse 一条固定几秒）：CLIPS[4]["slow"] = True，引擎按旁白实测放慢，最多 1.6 倍
+# 某一镜不用影片就换掉那一条，例如 CLIPS[4] = {"src": "实物/x.jpg", "fit": "plate"}；全用静帧就把上面换成下面这种表：
+_STILLS = [
     # {"src": "生成/01_名字_2160x3840.png"},
     # {"src": "生成/01_名字_2160x3840.png", "zoom": 1.5, "cx": 0.68, "cy": 0.55},   # 同一张图的近景
     # {"src": "实物/x.jpg", "fit": "plate"},                                          # 档案照片整张贴台纸
 ]
+SRC_NATIVE = (1080, 1920) if CLIPS and all(c.get("video") for c in CLIPS) else None   # 有静帧镜：填出图后 ffprobe 量到的实际尺寸
 for c in CLIPS:
     c.setdefault("zoom", 1.00); c.setdefault("cx", 0.50); c.setdefault("cy", 0.50); c.setdefault("tweak", "")
 STATIC_SHOTS = set()                         # 填：不运镜的镜号（贴纸镜）
@@ -73,9 +77,9 @@ for n in range(1, len(CLIPS) + 1):
     else:
         SHOTS.append(dict(z=(1.00, 1.10), f0=(0.5, 0.5), f1=(0.5, 0.5)))      # 其余缓推
 
-# ---- 字幕与语言：外挂 SRT（烧录字幕和多语言音轨不能共存）----
-SUB_MODE = "srt"
-LANGS = ["zh", "en"]
+# ---- 字幕与语言：只中文、烧录。要中英双语就改成 "srt" 和 ["zh", "en"]（烧录字幕和多语言音轨不能共存）----
+SUB_MODE = "burn"
+LANGS = ["zh"]
 SCRIM_ALPHA = 0.0
 SUB_MAX_CHARS_EN = 48
 LANG_BORROW = 0.30
@@ -87,4 +91,4 @@ COVER_HEAVY = True
 
 # ---- 门禁：写人话，不写 True ----
 GATE_SCRIPT_OK = ""      # 填：日期＋用户读过讲述稿之后的原话
-GATE_PREVIEW_OK = ""     # 填：用户听过检查片的结论；按惯例不出检查片时，写清依据和拿什么顶替
+GATE_PREVIEW_OK = "Short 不出检查片（用户 2026-12-08 定，门禁二只管长片）"     # 旁白仍要转写核一遍读音

@@ -381,7 +381,7 @@ def main():
     cg.cmd_upscale_image(["01_船"], "seedvr2", None)
     ok(cg.probe(out4k)[:2] != (2160, 3840), "变异：去掉裁切，输出不再是正好 2160×3840（裁切不是摆设）")
     cg._fit_vf = real_fit
-    for s in (30, 40):
+    for s in (30, 40, 40, 40, 40, 40):          # 多记几条：机器忙时前面那些假任务会各记成 1 秒，两条压不住中位数（12-22 十二套同时跑时红过）
         cg.log(dict(kind="upscale", how="seedvr2_image", image=True, sec=s))
     ok(cg.eta("upscale", "seedvr2_image") == 40, "两条以上记录 → ETA 用本项目静帧记录的中位数（%s）"
        % cg.eta("upscale", "seedvr2_image"))

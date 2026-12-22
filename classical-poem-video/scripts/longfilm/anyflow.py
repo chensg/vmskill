@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
-"""本机 AnyFlow（MiniMax H3 ＋ AnyFlow2 四步 LoRA）：长片的影片镜，和虚拟主持人的对口型镜。
+"""本机 AnyFlow（MiniMax H3 ＋ AnyFlow2 四步 LoRA）：长片和 Short 的影片镜，和虚拟主持人的对口型镜。
 
     python -X utf8 anyflow.py clips [id…]          # vid_prompts.V 逐条图生影片 → 素材/影片_720/<id>.mp4
     python -X utf8 anyflow.py host  [镜号…]        # [主持] 镜：定稿图＋这一镜的旁白 → 素材/影片_720/H<镜号>.mp4
         --seed N      种子（缺省 42）；已有的跳过，指定 --redo 才重出（旧的留成 _v1、_v2）
         --plan        不起服务、不碰显卡：只列每条的帧数，把工作流写进 build/_anyflow_plan.json
         --proj 目录   不在 build/ 里跑时指定项目
-    然后 python -X utf8 fvsr_batch.py              # FlashVSR+ 放大 → 素材/影片/，film.py 从那里取
+    然后 python -X utf8 fvsr_batch.py              # FlashVSR+ 放大 → 素材/影片/（竖版 素材/影片_1080/），合成从那里取
+
+**横竖版自己认**：build/ 里有 film_config.py ＝长片，1280×704；只有 segment_config.py ＝Short，704×1280，
+帧数由 vid_prompts.py 向讲述引擎现要每镜秒数（不手抄）。Short 只有 clips，没有 host。
 
 长任务用 runlog.py 起。要停：在 build/ 下建一个 STOP_ANYFLOW 文件，跑完手上这条就停。
 
@@ -136,8 +139,8 @@ def find_still(job, dest):
                 return p
         return None
     gen = os.path.join(F.C.PROJ, "素材", "生成")
-    for p in (os.path.join(gen, "1080", f + ".png"), os.path.join(gen, f + ".png"), os.path.join(gen, f + "_1920x1080.png"),
-              F.P(F.C.STILL_PAT.format(n=job["shot"]))):
+    for p in (os.path.join(gen, "1080", f + ".png"), os.path.join(gen, f + ".png"), os.path.join(gen, f + ("_1080x1920.png" if H > W else "_1920x1080.png")),
+              os.path.join(F.C.PROJ, "素材", "首帧", f + ".png"), F.P(F.C.STILL_PAT.format(n=job["shot"]))):
         if os.path.isfile(p):
             return p
     return None
@@ -201,6 +204,18 @@ def start_server():
     sys.exit("!!! 测试版 ComfyUI 十分钟没起来，看 %s" % log.name)
 
 
+def load_proj(build, proj, what):
+    """长片读 film_config.py；Short 没有它，只有 segment_config.py：竖版，成品取 影片_1080/。"""
+    global W, H
+    if os.path.isfile(os.path.join(build, "film_config.py")) or not os.path.isfile(os.path.join(build, "segment_config.py")):
+        F.load_config(os.path.join(build, "film_config.py"), proj)
+        return
+    if what == "host":
+        sys.exit("!!! Short 没有 [主持] 镜，这里只能用 clips")
+    W, H = H, W
+    F.C.PROJ, F.C.VID_DIR, F.C.STILL_PAT = proj, "素材/影片_1080", "素材/生成/{n}.png"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=["clips", "host"]); ap.add_argument("ids", nargs="*")
@@ -210,7 +225,7 @@ def main():
     proj = os.path.abspath(a.proj or (os.path.dirname(HERE) if os.path.basename(HERE) == "build" else os.getcwd()))
     build = os.path.join(proj, "build")
     sys.path.insert(0, build)
-    F.load_config(os.path.join(build, "film_config.py"), proj)
+    load_proj(build, proj, a.what)
     cg.set_proj(proj)
     cg.NODES["anyflow"], cg.FAMILY["anyflow"] = {"save": ("16", "SaveVideo")}, "video_anyflow"
     dest = os.path.abspath(a.dest or os.path.join(proj, "素材", "影片_720"))
@@ -218,7 +233,7 @@ def main():
     final = F.P(F.C.VID_DIR)
     have = lambda j: any(os.path.isfile(os.path.join(d, j["name"] + ".mp4")) for d in ((dest,) if a.dest else (dest, final)))
     todo = [j for j in jobs if a.redo or not have(j)]
-    print("%d 条，已有跳过 %d，要跑 %d 条、%d 帧，估 %.0f 分钟" % (len(jobs), len(jobs) - len(todo), len(todo), sum(j["frames"] for j in todo),
+    print("%dx%d  %d 条，已有跳过 %d，要跑 %d 条、%d 帧，估 %.0f 分钟" % (W, H, len(jobs), len(jobs) - len(todo), len(todo), sum(j["frames"] for j in todo),
                                                        sum(j["frames"] for j in todo) * 1.4 / 60 + (4 if todo else 0)))
     for j in todo:
         print("  %-6s 鏡%-4s %3d 帧 %5.2f 秒%s" % (j["name"], j["shot"], j["frames"], j["frames"] / FPS, "  对口型  底图 " + os.path.basename(j["first"]) if j["audio"] else ""))
@@ -229,6 +244,9 @@ def main():
         return
     if not todo:
         return
+    lost = [j["name"] for j in todo if not str(j["first"]).startswith("@") and not find_still(j, dest)]
+    if lost:
+        print("!! 这几条找不到首帧图，会跳过：%s（放进 素材/生成/，文件名＝vid_prompts 里的首帧名）" % "、".join(lost))
     cg.guard_gpu()
     os.makedirs(dest, exist_ok=True)
     stop, bad = os.path.join(build, "STOP_ANYFLOW"), []

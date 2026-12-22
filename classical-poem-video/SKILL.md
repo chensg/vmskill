@@ -43,7 +43,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 
 ## 两道门禁（讲述片，出图之前）
 
-两个都要**人**点头，不是检查通过：
+两个都要**人**点头，不是检查通过。**Short 只过门禁一**（用户 2026-12-08 定，预设里已写好豁免）：
 
 | | 门禁 | 怎么过 | 它拦住的是 |
 |---|---|---|---|
@@ -209,7 +209,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - 卡通片：`cartoon_jobs.py`（配置 `presets/cartoon_config.py`）、`qwen_edit.py`（Qwen-Image-Edit-2511 参考图出图 / 修图）
 - 素材与下载：`chatcut_dl.py`、`sort_downloads.py`、`music_index.py`、`sfx_index.py`
 - 开片 / 看状态 / 交付检查：`episode.py`（预设在 `presets/`）
-- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片和主持人对口型、`fvsr_batch.py` 放大、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
+- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片（横竖版都行）和主持人对口型、`fvsr_batch.py` 放大、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
 - 发布与长任务：`publish.py`、`runlog.py`
 
 每个脚本的命令和注意事项见 `references/scripts.md`。回归测试在仓库根 `tests/`。

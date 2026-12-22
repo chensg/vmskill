@@ -619,6 +619,36 @@ def video_seg(n):
     return a, b, max(0.0, b - a)
 
 
+SLOW_MAX = 1.6        # slow=True 最多放慢几倍：再慢，人的动作就像泡在水里
+
+
+def slow_rate(n):
+    """视频镜 n 要放慢几倍才够这一镜用（1.0＝不用慢）。只有 CLIPS 里写了 `slow=True` 的镜才会大于 1。
+
+    给**生成的影片**用的：Muse 一条固定几秒，旁白比它长时放慢一点就够了，不必退回静帧。
+    12 月有四支 Short 为这件事各写了一份 prep_clips.py，每镜秒数从 sync 手抄进去，旁白一改就得重抄。
+    写在 CLIPS 里，倍率每次从旁白实测现算。"""
+    c = CLIPS[n - 1]
+    if not c.get("slow"):
+        return 1.0
+    seg = video_seg(n)[2]
+    need = timeline()[1][n - 1] + VIDEO_HEADROOM + 0.05
+    return max(1.0, need / seg) if seg > 0 else 1.0
+
+
+def durs():
+    """每镜几秒，写进 shot_durs.json。出影片的脚本（vid_prompts.py / anyflow.py）从这里取，**不再手抄 sync 的数字**。
+
+    旁白没录齐就不写：估算的秒数拿去出片，录完一量又得重出。"""
+    d = timeline()[1]
+    missing = vo_durs()[1]
+    if missing:
+        sys.exit("!!! 还缺 %d 条旁白（%s…），每镜秒数是估的，不能拿去出影片。先录齐旁白" % (len(missing), "、".join(missing[:4])))
+    with open("shot_durs.json", "w", encoding="utf-8", newline="\n") as f:
+        json.dump({str(i): round(x, 3) for i, x in enumerate(d, 1)}, f, indent=1)
+    print("shot_durs.json：%d 镜，共 %.1fs" % (len(d), sum(d)))
+
+
 def vidplan(write=False):
     """本机生成的影片（素材在 生成/ 下）该出几秒：镜长 + VIDEO_HEADROOM + 0.3，向上取到 0.5 秒。
 
@@ -1755,6 +1785,12 @@ def check_video():
             bad.append("镜 %d 的 to=%s（%.1fs）超出 %s 的时长 %.1fs —— "
                        "ffmpeg 会安静地少给你几秒" % (i, c.get("to"), b, name, src_dur))
         need = durs[i - 1] if i - 1 < len(durs) else 0.0
+        rate = slow_rate(i)
+        if rate > SLOW_MAX:
+            bad.append("镜 %d 写了 slow=True，但素材段只有 %.2fs，要放慢 %.2f 倍才够 %.2fs（最多 %.1f 倍）—— "
+                       "再出一条接上、换一条长的，或者把旁白拆到两镜" % (i, seg, rate, need, SLOW_MAX))
+            continue
+        seg *= rate
         if seg + 1e-3 < need:
             bad.append("镜 %d 的素材段只有 %.2fs，旁白要 %.2fs —— "
                        "pass_a 会冻结末帧补足，画面会僵住。把 to 往后放，"
@@ -2540,7 +2576,10 @@ def prep_one(i, c):
 def prep_key(i, c):
     """imgNN（视频镜还有 vidNN）由哪些输入做出来。任何一项变了，旧产物作废。"""
     src = os.path.join(SRC, c["video"] if c.get("video") else c["src"])
-    return _key("prep", i, c, GRADE, PREP, W, H, PLATE_COLOR, VIDEO_FIT, FPS, _sig(src))
+    parts = ["prep", i, c, GRADE, PREP, W, H, PLATE_COLOR, VIDEO_FIT, FPS, _sig(src)]
+    if c.get("slow") and os.path.exists(src):
+        parts.append(round(slow_rate(i), 4))     # 旁白重录、镜长变了，放慢的倍率跟着变，这一镜就得重做
+    return _key(*parts)
 
 
 def prep_plate(i, c, src):
@@ -2607,6 +2646,12 @@ def prep_video(i, c):
         parts.append(GRADE)
     if c.get("tweak"):
         parts.append(c["tweak"])
+    rate = slow_rate(i)
+    if rate > 1.0:
+        # 只有这条路插帧：生成的影片干净，放慢不插帧会一顿一顿。上面第 2 条说的是档案影像，别给它们写 slow
+        parts.append("setpts=%.5f*PTS" % rate)
+        parts.append("minterpolate=fps=%d:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" % FPS)
+        print("   镜%d 放慢 %.2f 倍：%.2fs → %.2fs" % (i, rate, seg, seg * rate))
     parts += ["fps=%d" % FPS, "setsar=1", "format=yuv420p"]
     vf = ",".join(parts)
     out = "vid%02d.mp4" % i
@@ -5105,6 +5150,9 @@ def main():
                  % ("" if NARR else " 和 NARR"))
     if what == "vofit":
         vofit(float(sys.argv[2]) if len(sys.argv) > 2 else None)
+        sys.exit(0)
+    if what == "durs":
+        durs()
         sys.exit(0)
     if what == "vidplan":
         sys.exit(0 if vidplan(write=len(sys.argv) > 2 and sys.argv[2] == "write") else 1)

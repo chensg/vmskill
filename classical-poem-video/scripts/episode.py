@@ -39,14 +39,14 @@ SKIP_VIDEO = re.compile(r"多音轨|预览|預覽|检查|檢查|草稿|分部|�
 COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.py",
           "comfy_gen.py", "el_web_image.py", "el_web_image.js", "upscale.py"]
 # Short 走讲述引擎（模板 + story_core）；长片走 film.py（整片合成）+ longfilm/ 里的生成工具
-BY_TYPE = {"short": ["story_core.py", "make_story_v.py"],
+BY_TYPE = {"short": ["story_core.py", "make_story_v.py", "film.py", "longfilm/anyflow.py", "longfilm/fvsr_batch.py"],
            "long": ["film.py"] + ["longfilm/" + f for f in ("pika_seedvr2.py", "run_pika.py", "mm_music.py", "sep_vocals.py",
                                                            "frame_strips.py", "fish_en.py", "anyflow.py", "fvsr_batch.py", "vo_table.py")],
            # 名句片：讲述引擎 + 参考图生影片（comfy_gen video 首幀写 @角色）+ Fish 女声 + 逐词字幕
            "quote": ["story_core.py", "make_story_v.py", "cue_words.py"]
                     + ["longfilm/" + f for f in ("fish_en.py", "mm_music.py", "sep_vocals.py")]}
 # 预设：(presets/ 里的文件, 落到 build/ 里叫什么)
-PRESETS = {"short": [("segment_config_short_v2.py", "segment_config.py")],
+PRESETS = {"short": [("segment_config_short_v2.py", "segment_config.py"), ("vid_prompts.py", "vid_prompts.py")],
            "long": [("film_config_long.py", "film_config.py"), ("vid_prompts.py", "vid_prompts.py"),
                     ("music_prompts.py", "music_prompts.py")],
            "quote": [("segment_config_quote.py", "segment_config.py")]}
@@ -383,6 +383,8 @@ def cmd_status(proj):
             print("        预览 / 门禁二片 %d 个：%s" % (len(pv), short_list(sorted(os.path.basename(x) for x in pv), 3)))
     elif not cfgs:
         print("配置    没有 segment_config.py / film_config.py（这一支用自己的脚本，或还没开工）")
+        if docs and not find_videos(proj):
+            nxt.append("讲述稿交给用户读（门禁一），签了再 episode.py new 铺 build/")
     for d, c in cfgs:
         tag = os.path.relpath(d, proj)
         g1, g2 = str(c.get("GATE_SCRIPT_OK", "")).strip(), str(c.get("GATE_PREVIEW_OK", "")).strip()
@@ -400,9 +402,16 @@ def cmd_status(proj):
                 nxt.append("补旁白 %s（%s）" % (lg, tag))
         print("        旁白 %s" % "，".join(parts))
         have, tot, miss = clips_have(proj, c)
-        print("        素材 %d/%d%s" % (have, tot, ("（缺 %s）" % short_list(miss, 3)) if miss else ""))
-        if tot == 0:
-            nxt.append("填 CLIPS（%s）" % tag)
+        auto = tot == 0 and "CLIPS" in c.get("__computed__", ())
+        if auto and 'video="影片_1080/%02d.mp4"' in open(os.path.join(d, "segment_config.py"), encoding="utf-8").read():
+            want = ["影片_1080/%02d.mp4" % n for n in sorted({x["shot"] for x in c.get("NARR", [])})]      # 预设的缺省：一镜一条影片
+            miss = [w for w in want if not os.path.isfile(os.path.join(proj, "素材", w))]
+            tot, have, auto = len(want), len(want) - len(miss), False
+        print("        素材 %s" % ("CLIPS 是算出来的，没数" if auto else "%d/%d%s" % (have, tot, ("（缺 %s）" % short_list(miss, 3)) if miss else "")))
+        if auto:
+            pass
+        elif tot == 0:
+            nxt.append("填 NARR / CLIPS（%s）" % tag)
         elif miss:
             nxt.append("补素材（%s）" % tag)
         imgs = len([p for p in os.listdir(d) if re.match(r"img\d+\.(png|jpg)$", p)])
@@ -426,7 +435,8 @@ def cmd_status(proj):
     vids = find_videos(proj)
     if not vids:
         print("成片    没有")
-        nxt.append("出片")
+        if not nxt:                 # 稿子没签、旁白或素材没齐时别说「出片」
+            nxt.append("出片")
     for v in vids[:3]:
         dur, st = media(v)
         zh, en, au = sidecars(v)
@@ -458,6 +468,11 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
     def add(ok, key, good, bad):
         res.append(("ok" if ok else "FAIL", key, good if ok else bad))
 
+    cfgs = find_configs(proj)
+    burn = bool(cfgs) and all(c.get("SUB_MODE") == "burn" for _, c in cfgs)
+    if cfgs and all(isinstance(c.get("LANGS"), list) and len(c["LANGS"]) == 1 for _, c in cfgs):
+        mono = True                             # 配置里只有一种语言：不用再加 --mono
+        en_only = en_only or all(c["LANGS"] == ["en"] for _, c in cfgs)
     vids = [os.path.abspath(video)] if video else find_videos(proj)
     if not vids or not os.path.isfile(vids[0]):
         print("FAIL [成片] 找不到上传件（项目根或 成片/ 里的 mp4；留档件、检查片不算）。用 --video 指定。")
@@ -496,13 +511,18 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
 
     zh, en, eng = sidecars(v)
     for key, p, need in (("字幕en" if en_only else "字幕zh", (zh or en) if en_only else zh, True), ("字幕en", en, not mono)):   # 只出英文：同名 .srt（长片）或 .en.srt（Short）都算
-        if not need or kind == "quote":
+        if not need or kind == "quote" or burn:
             continue
         if not p:
             add(False, key, "", "成片旁边没有这份 SRT"); continue
         n, end = srt_info(p)
         add(n > 0 and dur is not None and end <= dur + 0.5, key, "%d 条，收在 %.1fs" % (n, end),
             "%s：%d 条，最后一条收在 %.1fs，片长 %.1fs" % (os.path.basename(p), n, end, dur or 0))
+    if burn and kind != "quote":                # 字幕烧在画面里，没有 SRT：改看渲染时用的 sub.ass
+        for d, _ in cfgs:
+            ass = os.path.join(d, "sub.ass")
+            n = len(re.findall(r"(?m)^Dialogue:", open(ass, encoding="utf-8-sig", errors="replace").read())) if os.path.isfile(ass) else 0
+            add(n > 0, "字幕烧录", "%d 条" % n, "SUB_MODE 是 burn，但 %s 没有或是空的 —— 成片里可能没有字幕，重跑 c" % os.path.relpath(ass, proj))
     if not mono:
         if not eng:
             add(False, "英文轨", "", "成片旁边没有独立的英文音频（*_音轨_eng.m4a）；只做中文就加 --mono")
@@ -519,7 +539,6 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
         add(any(re.search(r"(?i)en|英", os.path.splitext(os.path.basename(p))[0].replace("封面", "")) for p in cv),
             "封面", "有英文封面", "长片每种语言各一张封面，没找到英文那张（文件名带 en）")
 
-    cfgs = find_configs(proj)
     pub = os.path.join(proj, "发布文案.md")
     if not os.path.isfile(pub):
         add(False, "发布文案", "", "没有 发布文案.md —— 它是交付物")
@@ -564,6 +583,8 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
             % (os.path.relpath(d, proj), tpl))
     for d, c in cfgs:
         for k, name in (("GATE_SCRIPT_OK", "门禁一"), ("GATE_PREVIEW_OK", "门禁二")):
+            if kind == "short" and name == "门禁二":
+                continue                        # Short 免门禁二（用户 2026-12-08）
             add(bool(str(c.get(k, "")).strip()), "门禁", "%s 已签（%s）" % (name, os.path.relpath(d, proj)),
                 "%s 没签字（%s 的 %s 是空的）" % (name, os.path.relpath(d, proj), k))
 

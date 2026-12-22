@@ -8,9 +8,11 @@ CLIPS 里写 {"14": ["G14a", "G14b"]}。
     python -X utf8 vid_prompts.py     # 列清单 + 估时
     python -X utf8 run_pika.py [id…]  # 逐条跑，已有成品就跳过（长任务用 runlog.py 起）
 """
-import io, math, os
+import io, json, math, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-PREFIX = "G"          # 影片和首帧图的档名前缀：素材/影片/G<镜号>.mp4；和 film_config.py 的 VID_PREFIX 一致
+SHORT = os.path.isfile(os.path.join(HERE, "segment_config.py")) and not os.path.isfile(os.path.join(HERE, "film_config.py"))
+# Short（竖版）：id＝镜号 01、02…，首帧 素材/生成/01.png，用 anyflow.py clips 出；秒数每次向讲述引擎现要，别手抄 sync 的数字
+PREFIX = "" if SHORT else "G"          # 影片和首帧图的档名前缀：素材/影片/G<镜号>.mp4；和 film_config.py 的 VID_PREFIX 一致
 
 END = (" Natural, small, restrained, realistic human motion; every person stays the same person, "
        "nobody's appearance or age changes; no new people appear. Anyone who walks moves forward in the direction they are facing; nobody walks backward.")
@@ -44,8 +46,28 @@ def add(shot, prompt, cam=CAM, id=None, first=None, secs=None, last=None):
 # add("14", "…second half…", id="G14b", first="@G14a")
 
 
+_DURS = {}
+
+
+def short_secs(shot):
+    if not _DURS:
+        r = subprocess.run([sys.executable, "make_story_v.py", "durs"], cwd=HERE, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        if r.returncode:
+            raise SystemExit("取不到每镜秒数（make_story_v.py durs）：" + (r.stdout + r.stderr).strip()[-300:])
+        _DURS.update(json.load(open(os.path.join(HERE, "shot_durs.json"), encoding="utf-8")))
+    if str(int(shot)) not in _DURS:
+        raise SystemExit("!!! 旁白表里没有镜 %s" % shot)
+    return _DURS[str(int(shot))]
+
+
 def frames(id):
     shot, _, _, _, secs = V[id]
+    if SHORT:
+        n = math.ceil(((short_secs(shot) if secs is None else secs) + 0.6) * 24)
+        if n > 362:
+            raise SystemExit("!!! 镜 %s 要 %.1f 秒，一条影片最长 15 秒：把旁白拆到两镜" % (shot, n / 24))
+        return 17 * max(6, math.ceil((n - 5) / 17)) + 5
     if secs is None:
         for ln in io.open(os.path.join(HERE, "_shots.tsv"), encoding="utf-8"):
             p = ln.split("\t")
