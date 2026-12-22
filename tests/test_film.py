@@ -313,6 +313,18 @@ def main():
         corner = subprocess.run(["ffmpeg", "-v", "error", "-ss", "2", "-i", q, "-frames:v", "1", "-vf", "crop=200:100:20:940,scale=1:1", "-f", "rawvideo",
                                  "-pix_fmt", "gray", "-"], capture_output=True).stdout
         ok(rc == 0 and corner and corner[0] > 170, "引文板的影片底图不压暗：板外的角落亮度 %s（底图 192）" % (corner[0] if corner else "?"))
+        # 板心 0.8：画面正中（人脸常在的地方）要露出来，右边才有板子
+        open(cfg_p, "w", encoding="utf-8").write(cfg0 + '\nSPEC["05"] = ("quote", "臣謹奏｜家人俱在", "《某實錄・卷一》，後來的人也這樣抄", [os.path.join(PROJ, "素材", "影片", "bright.mp4")], 0.8)\n')
+        rc, o = film(p, "shots", "05")
+        def spot(x):
+            return subprocess.run(["ffmpeg", "-v", "error", "-ss", "%.2f" % (dur(q) * 0.9), "-i", q, "-frames:v", "1", "-vf", "crop=16:16:%d:392,scale=1:1" % x,
+                                   "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout[0]
+        ok(rc == 0 and spot(960) < 205 and spot(1820) > 215, "引文板 板心 0.8：正中露出底图（%d），板子在右边（%d）" % (spot(960), spot(1820)))
+        rc, o = film(p, "check")
+        ok("方框" not in o, "出处里的「・」自动换成「·」，不报缺字")
+        open(cfg_p, "w", encoding="utf-8").write(cfg0 + '\nSPEC["05"] = ("quote", "臣謹奏\U0001F600", None, None)\n')
+        rc, o = film(p, "check")
+        ok(rc == 1 and re.search(r"鏡\s+05 .*方框", o) is not None, "楷体里没有的字：check 点名镜 05")
         open(cfg_p, "w", encoding="utf-8").write(cfg0)
         # 改回 1/1.06 会红
         zoom = F.PUSH[0][2] / F.PUSH[1][2]

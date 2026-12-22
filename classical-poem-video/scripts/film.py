@@ -592,10 +592,27 @@ def bg_frames(bg, D):
         yield kb_frame(im, lerp(b0, b1, ease(i / max(1, N - 1))))[0]
 
 
-def r_quote(w, D, text, source=None, bg=None):
+def quote_text(x):
+    """楷体没有日文中点「・」，会排成方框；换成「·」。"""
+    return (x or "").replace("・", "·")
+
+
+def no_glyph(x, font_path=None):
+    """字体里没有的字（排出来是方框）。拿它和一个必缺的码位比字形。"""
+    try:
+        f = ImageFont.truetype(font_path or C.KAI, 40)
+    except OSError:
+        return []
+    box = bytes(f.getmask("\uffff"))
+    return sorted({ch for ch in x if not ch.isspace() and bytes(f.getmask(ch)) == box})
+
+
+def r_quote(w, D, text, source=None, bg=None, cx=0.5):
     """引文板（12-18 改）：底是会动的影片（或慢推的静图），不压暗；引文排在一块半透明的纸色底板上，墨色字一行一行淡入，末尾出处。
     12-18 用户：「所有引用版画面都不要变暗」——原来整幅压到 0.28 再排浅色字。底板压在字幕区（y 840 以下）上面。
+    cx：底板中心在画面宽度的哪里（0~1），底图里有人脸就挪到脸旁边（《李清照》两块板正盖在她脸上）。
     text 用「｜」或换行分行；没分行的按 16 字一行自动折，分了行但一行超过 24 字的也折。"""
+    text, source = quote_text(text), quote_text(source)
     lines = [x for x in re.split(r"[｜\n]", text) if x.strip()]
     latin = lambda x: sum(ord(ch) < 0x2E80 for ch in x) > len(x) * 0.6
     # 英文按词折（一行约 40 字母）；中文按字折。11-27 以前英文也按 24 字硬切，切出「than a｜nything」
@@ -609,9 +626,9 @@ def r_quote(w, D, text, source=None, bg=None):
     except OSError:
         f = fs = ImageFont.load_default()
     lh = int(f.size * 1.6)
-    tw = max(f.getbbox(ln)[2] for ln in lines)
+    tw = max([f.getbbox(ln)[2] for ln in lines] + ([fs.getbbox("—— " + source)[2] - 30] if source else []))   # 出处比引文长时板子跟着加宽
     pw = int(min(C.W - 160, tw + 150)); ph = int(len(lines) * lh + (62 if source else 0) + 110)
-    px = (C.W - pw) // 2; py = int(max(50, min(820 - ph, (C.H * 0.44) - ph / 2)))
+    px = int(max(50, min(C.W - 50 - pw, C.W * cx - pw / 2))); py = int(max(50, min(820 - ph, (C.H * 0.44) - ph / 2)))
     INK, PAPER = (52, 36, 24), (244, 236, 218)
     panel = Image.new("RGBA", (C.W, C.H), (0, 0, 0, 0))
     sh = Image.new("RGBA", (C.W, C.H), (0, 0, 0, 0))
@@ -624,7 +641,7 @@ def r_quote(w, D, text, source=None, bg=None):
     layers = []
     for k, ln in enumerate(lines):
         L = Image.new("RGBA", (C.W, C.H), (0, 0, 0, 0))
-        ImageDraw.Draw(L).text((C.W / 2, ty0 + k * lh + lh / 2), ln, font=f, fill=INK + (255,), anchor="mm")
+        ImageDraw.Draw(L).text((px + pw / 2, ty0 + k * lh + lh / 2), ln, font=f, fill=INK + (255,), anchor="mm")
         layers.append(L)
     src_l = None
     if source:
@@ -699,7 +716,8 @@ def render_spec(spec, D, f_v, f_a, dim=1.0, note=None):
     elif kind == "labels":
         r_labels(wtr, D, spec[1], spec[2], spec[3], spec[4], spec[5] if len(spec) > 5 else note)
     elif kind == "quote":
-        r_quote(wtr, D, spec[1], spec[2] if len(spec) > 2 else None, spec[3] if len(spec) > 3 else None)
+        r_quote(wtr, D, spec[1], spec[2] if len(spec) > 2 else None, spec[3] if len(spec) > 3 else None,
+                spec[4] if len(spec) > 4 else 0.5)
     else:
         wtr.close(); die("SPEC 里不认识的类型 %r" % kind)
     wtr.close(); silent(f_a, D)
@@ -1059,6 +1077,10 @@ def cmd_check(T):
         gone = [os.path.basename(x) for x in srcs if not os.path.exists(x)]      # SPEC 里路径写错，不拦的话要到渲染那一镜才炸
         if gone:
             what += "  !! 源文件不在：" + "、".join(gone); bad += 1
+        sp = C.SPEC.get(s["n"])
+        tofu = no_glyph(quote_text("".join(x for x in sp[1:3] if x)).replace("｜", "")) if sp and sp[0] == "quote" else []
+        if tofu:
+            what += "  !! 楷体里没有这些字，会排成方框：" + "、".join(tofu); bad += 1
         print(f"  鏡{s['n']:>4} [{s['tag']}] {ts(a)} {b - a:5.1f}s  {what}")
     for w in host_problems(T):
         print("  !! " + w); bad += 1
