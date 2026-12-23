@@ -611,7 +611,9 @@ def video_seg(n):
     if c.get("to") == "full":
         path = os.path.join(SRC, c["video"])
         if path not in _FULL_CACHE:
-            info = probe_video(path) if os.path.exists(path) else None
+            if not os.path.exists(path):
+                return a, a, 0.0              # 还没出来：不进缓存，出来以后重新量
+            info = probe_video(path)
             _FULL_CACHE[path] = info[2] if info else 0.0
         b = _FULL_CACHE[path]
     else:
@@ -1770,6 +1772,10 @@ def check_video():
         if c.get("to") in (None, ""):
             bad.append("镜 %d 是视频镜但没写 to= —— 出点不声明，prep 会一路读到片尾" % i)
             continue
+        # to="full" 的影片还没出来：长度没得量，由「缺素材」那条报。不拦的话每镜都报「反了或相等」，
+        # 看着像配置写错（2026-12-23《海裡的聖誕節》放大前 check，19 镜全中）。
+        if c["to"] == "full" and not os.path.exists(os.path.join(SRC, name)):
+            continue
         a, b, seg = video_seg(i)
         if seg <= 0:
             bad.append("镜 %d 的 ss=%r / to=%r 反了或相等" % (i, c.get("ss"), c.get("to")))
@@ -1845,10 +1851,13 @@ def selftest_video():
     （selftest_moves 早踩过同一个坑，那里的解法是换一镜；这里换镜没用，
     因为项目常常只有一个视频镜，所以改成认错误原文。）
     """
-    if not any(is_video(i) for i in range(1, len(CLIPS) + 1)):
+    # 挑一镜源片在的来造错：源片没出来的镜，「超出时长」本来就量不了，自测会误报「检查失效了」
+    have = [i for i in range(1, len(CLIPS) + 1)
+            if is_video(i) and os.path.exists(os.path.join(SRC, CLIPS[i - 1]["video"]))]
+    if not have:
         return True
     print("回归自测: 视频镜 —— 段长为 0 / 没写 to / 出点超出源片，三种各造一个")
-    i = next(i for i in range(1, len(CLIPS) + 1) if is_video(i))
+    i = have[0]
     keep = dict(CLIPS[i - 1])
     base = len(check_video())
 

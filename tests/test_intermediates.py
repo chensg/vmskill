@@ -377,6 +377,29 @@ def short_v2_checks(V, proj):
     ok(V.selftest_topbar() is True, "selftest_topbar 自己过")
     V.TOP_BAR, V.CLIPS, V.SHOTS, V.PREP = keep
 
+    # to="full" 的影片还没放大出来：归「缺素材」管，不许说成「ss/to 反了」；出来以后照样量
+    keep_v = (V.CLIPS, V.timeline, V.SRC)
+    V.SRC = os.path.join(proj, "full_src")
+    os.makedirs(V.SRC, exist_ok=True)
+    try:
+        def clip(name, secs):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc2=size=64x64:rate=24:duration=%s" % secs, os.path.join(V.SRC, name)], check=True)
+        clip("v2.mp4", 4)
+        V.CLIPS = [dict(video="v1.mp4", ss=0, to="full"), dict(video="v2.mp4", ss=0, to="full")]
+        V.timeline = lambda: ([], [3.0, 3.0], 6.0, [0.0, 3.0])
+        ok(V.check_video() == [], "to=full 的源片还没出来 → check_video 不报「反了或相等」")
+        got = []
+        quiet(lambda: got.append(V.selftest_video()))
+        ok(got == [True], "  第 1 镜缺源片时 selftest_video 换一镜造错，不误报失效")
+        clip("v1.mp4", 2)
+        got = V.check_video()
+        ok(len(got) == 1 and "镜 1" in got[0] and "只有 2" in got[0], "  出来以后重新量：2 秒不够 3 秒 → 报镜 1")
+        V.CLIPS[1] = dict(video="v2.mp4", ss=2, to=2)
+        ok(any("镜 2" in b and "反了或相等" in b for b in V.check_video()), "  真写反的照样报")
+    finally:
+        V.CLIPS, V.timeline, V.SRC = keep_v
+
     # 封面用的第三方图：COVER_CREDITS 登记，进素材来源表；缺项要报
     good = dict(title="Таня", holder="H", source="Wikimedia Commons", license="CC BY-SA 4.0", url="https://x")
     V.COVER_CREDITS = {"封面/她.jpg": dict(good)}
