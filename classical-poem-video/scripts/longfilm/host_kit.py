@@ -47,9 +47,9 @@ SETS = {
           "in the dark wooden armchair on the right", "on the open floor beside the rosewood bookcase, to the right of it"),
     "2": ("案卷室", "查案、審案、翻檔案",
           "an old archive room: a whole wall of dark wooden pigeonholes packed with rolled scrolls and cloth-tied document bundles with blank paper tags, a high window on the left throwing one broad beam of soft morning light, a long heavy wooden desk with a brass desk lamp, an inkstone, a neat pile of tied case files and a small rectangular block of dark wood",
-          "in a dark wooden armchair behind the right end of the long desk", "in front of the wall of pigeonholes, just to the right of the long desk"),
+          "in the dark wooden armchair behind the long desk, turned towards us", "in front of the wall of pigeonholes, just to the right of the long desk"),
     "3": ("臨窗茶室", "女性、書信、溫情的題，最亮",
-          "a bright tea room: a large round moon window on the left opening onto a small garden with bamboo and a wet stone path, white plaster walls, pale wood floor, a low pale wooden tea table with a white porcelain tea set and one branch of plum blossom in a grey vase",
+          "a bright tea room: a large round moon window on the left opening onto a small classical Suzhou garden with bamboo, one tall pierced Taihu rock and a wet stone path, white plaster walls, pale wood floor, a low pale wooden tea table with a white porcelain tea set and one branch of plum blossom in a grey vase",
           "in a pale wooden armchair on the right", "beside the wooden frame of the round window, on the right side of the picture"),
     "4": ("現代演播室", "地圖、戰爭、連年份的題；背後大屏每支換一張圖",
           "a modern television studio for a history programme: a wide gently curved screen across the back wall showing one soft ink-wash landscape without any writing, warm vertical wooden slats at both sides, thin lines of amber light along the floor, a simple pale oak desk at lower left with one closed old book on it",
@@ -58,8 +58,8 @@ SETS = {
           "an old small wooden opera theatre, empty: a carved wooden stage at the back with a plain deep-red curtain and two rows of lit red paper lanterns without writing, dark wooden pillars, rows of simple wooden benches in soft shadow at the left, warm light",
           "on a wooden chair in the front row at the right, turned towards us", "on the floor in front of the stage, at the right, with the lanterns behind her"),
     "6": ("夜色展廳", "出土文物、墓誌、博物館",
-          "a quiet museum gallery at night: dark walls, a row of softly lit glass cases on the left holding a celadon bowl, a bronze mirror and a worn stone tablet whose carving cannot be read, polished dark stone floor with gentle reflections, one simple wooden bench",
-          "on the simple wooden bench at the right", "beside the nearest glass case, on the right side of the picture"),
+          "a quiet museum gallery at night: dark walls, a row of softly lit glass cases on the left holding a celadon bowl, a bronze mirror and a worn stone tablet whose carving cannot be read, polished dark stone floor with gentle reflections, plain walls",
+          "in a plain dark wooden armchair standing on the floor at the right", "beside the nearest glass case, on the right side of the picture"),
 }
 
 # 代号: (什么时候用, 英文：镜头, 英文：姿势, 对口型时说她在哪、多近, 放大时对准哪里)
