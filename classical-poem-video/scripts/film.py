@@ -58,6 +58,7 @@ DEFAULTS = dict(
     VO_LINES="vo_lines.json", VO_DIR="build/vo", VO_EN_DIR="build/vo_en", SCRIPT_EN="讲述稿_en.md",
     SR=48000, FPS=24, W=1920, H=1080,
     GAP=0.7, CARD=3.0, ENDHOLD=5.0,   # 镜间、无旁白的卡停几秒、全片末镜停几秒
+    HOLD={},                          # 某几镜说完再多停几秒 {"102": 2.5}：「她回來了。」只有 0.8 秒，不停画面一闪就过
     TAIL=0.0,                         # 末镜之后再留白几秒
     FADE_OUT=0.0,                     # 全片末尾淡出到黑几秒（12-07 补：原来不在 DEFAULTS 里，配置写了被静默丢掉）
     MUS_DIR="素材/配乐", MUS_PREFIX="MM", SKIP=5.0, NO_MUSIC=False,
@@ -259,9 +260,17 @@ def board_text(desc):
     return lines or None
 
 
+def after(s):
+    """这一镜说完停几秒再换下一镜。"""
+    return C.GAP + C.HOLD.get(s["n"], 0)
+
+
 def timeline(shots, need_audio=True):
     """排全片。返回 SimpleNamespace：total / spans / subs / centers / poems / chapters / segspan / audio / info / items。"""
     T = types.SimpleNamespace(audio=[], subs=[], centers=[], poems=[], spans=[], chapters=[], segspan={}, info=[], items=[])
+    lost = sorted(set(C.HOLD) - {s["n"] for s in shots})
+    if lost:
+        die("HOLD 里这些镜号稿子里没有：%s" % "、".join(lost))
     t, last_ch = 0.0, None
     for s in shots:
         start = t
@@ -269,7 +278,7 @@ def timeline(shots, need_audio=True):
             T.chapters.append((start, s["chapter"])); last_ch = s["chapter"]
         if not s["vo"]:
             end = s is shots[-1]
-            hold = C.ENDHOLD if end else C.CARD
+            hold = (C.ENDHOLD if end else C.CARD) + C.HOLD.get(s["n"], 0)
             T.audio.append(np.zeros(int(hold * C.SR), np.float32)); t += hold
             s["secs"] = hold
             if end and C.END_POEM:
@@ -296,9 +305,9 @@ def timeline(shots, need_audio=True):
             for x, k in zip(parts, wts):
                 d = L * k / sum(wts)
                 T.subs.append((acc, acc + d, x)); sub_t.append((acc, x)); acc += d
-            T.audio += [a, np.zeros(int(C.GAP * C.SR), np.float32)]
+            T.audio += [a, np.zeros(int(after(s) * C.SR), np.float32)]
             T.items.append({"id": s["vo"]["id"], "n": s["n"], "start": start})
-            t += L + C.GAP
+            t += L + after(s)
             if s["tag"].startswith("卡") and "字卡" in s["desc"]:
                 q = re.findall(r"「([^」]+)」", s["desc"])
                 if q:

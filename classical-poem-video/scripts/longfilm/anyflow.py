@@ -122,7 +122,7 @@ def host_jobs(shots):
         L = F.dur(vo)
         if L > F.HOST_MAX:
             sys.exit("!!! 镜 %s 的旁白 %.1f 秒，一段对口型最多 %.1f 秒：在稿子里拆成 %sa / %sb" % (s["n"], L, F.HOST_MAX, s["n"], s["n"]))
-        n = min(MAXF, grid(math.ceil((LEAD / FPS + L + F.C.GAP + 0.05) * FPS)))
+        n = min(MAXF, grid(math.ceil((LEAD / FPS + L + F.after(s) + 0.05) * FPS)))
         jobs.append(dict(name=F.C.HOST_PREFIX + s["n"], shot=s["n"], first=pic(s["n"]), frames=n, audio=vo,
                          prompt=HOST_PROMPT.format(look=F.C.HOST_LOOKS.get(s["n"]) or F.C.HOST_LOOK or LOOK, act=F.C.HOST_ACT[s["n"]].strip(), line=s["vo"]["txt"])))
     return jobs

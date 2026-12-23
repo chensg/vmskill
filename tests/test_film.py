@@ -157,8 +157,38 @@ def check_board_text():
     ok(bt("章節卡：第二章　三間老屋（底圖：雪）。") is None and bt("一張圖慢推。") is None, "别的卡不取字")
 
 
+def check_hold():
+    """12-23 包拯：「她回來了。」0.8 秒，画面一闪就过 —— HOLD 让某几镜说完多停几秒，后面整体顺延。"""
+    import importlib.util, types
+    import numpy as np
+    sp = importlib.util.spec_from_file_location("film_hold", FILM); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    d = tempfile.mkdtemp(prefix="hold_")
+    try:
+        os.makedirs(os.path.join(d, "vo"))
+        for v in ("a", "b"):
+            open(os.path.join(d, "vo", v + ".mp3"), "wb").close()
+        m.P = lambda x: os.path.join(d, x)
+        m.load = lambda p: np.zeros(m.C.SR, np.float32)                 # 每句正好 1 秒
+        mk = lambda n, v: {"n": n, "tag": "生·影片", "chapter": "一", "seg": 1, "poem": False, "desc": "x", "vo": v and {"id": v, "subs": ["字"], "txt": "字"}}
+        def run(hold):
+            cfg = dict(m.DEFAULTS); cfg.update(VO_DIR="vo", GAP=0.5, CARD=3.0, ENDHOLD=5.0, HOLD=hold)
+            m.C = types.SimpleNamespace(**cfg)
+            return m.timeline([mk("1", "a"), mk("2", "b"), mk("3", None), mk("4", None)])
+        a, b = run({}), run({"1": 2.0, "3": 1.0})
+        ok(abs(a.total - 11.0) < 1e-6 and abs(b.total - 14.0) < 1e-6, "HOLD：说完多停，片长跟着加")
+        ok(abs(b.items[1]["start"] - 3.5) < 1e-6 and b.subs[0][1] == 1.0, "HOLD：下一镜顺延，字幕不拖长")
+        ok(abs(sum(len(x) for x in b.audio) / m.C.SR - b.total) < 1e-3, "HOLD：声音和时间轴一样长")
+        try:
+            run({"99": 1}); ok(False, "HOLD：写错镜号要拦")
+        except SystemExit:
+            ok(True, "HOLD：写错镜号要拦")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def main():
     check_board_text()
+    check_hold()
     tmp = tempfile.mkdtemp(prefix="film_")
     try:
         p = build(tmp)
