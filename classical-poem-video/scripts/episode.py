@@ -44,7 +44,7 @@ COMMON = ["vo_trim.py", "publish.py", "runlog.py", "chatcut_dl.py", "narr_build.
 # Short 走讲述引擎（模板 + story_core）；长片走 film.py（整片合成）+ longfilm/ 里的生成工具
 BY_TYPE = {"short": ["story_core.py", "make_story_v.py", "film.py", "longfilm/anyflow.py", "longfilm/fvsr_batch.py"],
            "long": ["film.py"] + ["longfilm/" + f for f in ("pika_seedvr2.py", "run_pika.py", "mm_music.py", "sep_vocals.py",
-                                                           "frame_strips.py", "fish_en.py", "anyflow.py", "fvsr_batch.py", "vo_table.py", "cover_long.py")],
+                                                           "frame_strips.py", "fish_en.py", "anyflow.py", "fvsr_batch.py", "vo_table.py", "cover_long.py", "host_kit.py")],
            # 名句片：讲述引擎 + 参考图生影片（comfy_gen video 首幀写 @角色）+ Fish 女声 + 逐词字幕
            "quote": ["story_core.py", "make_story_v.py", "cue_words.py"]
                     + ["longfilm/" + f for f in ("fish_en.py", "mm_music.py", "sep_vocals.py")]}

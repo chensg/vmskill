@@ -56,15 +56,48 @@ def cmd_say():
     print(json.dumps([(v, cc.convert(t.replace("著", "着"))) for v, t in el_tts.lines("zh")], ensure_ascii=False))
 
 
-def wait_gpu(need=9000, hours=6):
-    t0 = time.time()
-    while True:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], capture_output=True, text=True)
-        if int(r.stdout.split()[0]) >= need:
-            return
+BATCH = r"anyflow|fvsr|inference\.run_stream|run_pika|mm_music|seedvr|ti\.py|blender|gen_ming"
+
+
+def gpu_busy(need=9000):
+    """别人在用就说谁在用，没人用返回空。只看显存会抢：放大只占 7GB，显存还剩 13GB，显卡却是满的；
+    别人的批量活两条之间显存也会空一下，所以还要看批量脚本在不在（12-23 包拯）。只看，不碰别人的程序。"""
+    free, util = (int(x) for x in subprocess.run(["nvidia-smi", "--query-gpu=memory.free,utilization.gpu", "--format=csv,noheader,nounits"],
+                                                 capture_output=True, text=True).stdout.split("\n")[0].split(","))
+    if free < need:
+        return "显存只剩 %d MB" % free
+    if util > 40:
+        return "显卡占用 %d%%" % util
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'python|blender' -and $_.ProcessId -ne %d -and $_.CommandLine -match '%s' } "
+          "| ForEach-Object { $_.ProcessId }" % (os.getpid(), BATCH))
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.split()
+    if r:
+        return "别的批量任务还在（PID %s）" % " ".join(r[:4])
+    import urllib.request
+    for port in (8188, 8197):
+        try:
+            q = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/queue" % port, timeout=3).read())
+            if q.get("queue_running") or q.get("queue_pending"):
+                return "ComfyUI %d 还有活" % port
+        except (OSError, ValueError):
+            pass
+    return ""
+
+
+def wait_gpu(need=9000, hours=10, calm=3, step=20):
+    """连续 calm 次都没人用才动手。"""
+    t0, ok, said = time.time(), 0, ""
+    while ok < calm:
+        why = gpu_busy(need)
+        ok = 0 if why else ok + 1
+        if why and why.split("（")[0][:4] != said:
+            said = why.split("（")[0][:4]
+            print(time.strftime("%H:%M"), "等显卡：" + why)
         if time.time() - t0 > hours * 3600:
-            sys.exit("!!! 等了 %d 小时显存还是不够" % hours)
-        time.sleep(15)
+            sys.exit("!!! 等了 %d 小时显卡还没空：%s" % (hours, why))
+        if ok < calm:
+            time.sleep(step)
+    print(time.strftime("%H:%M"), "显卡空了，等了 %.0f 分钟" % ((time.time() - t0) / 60))
 
 
 def replay_static(call):

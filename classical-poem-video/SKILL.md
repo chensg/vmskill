@@ -177,7 +177,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 | 名句片（参考图生影片、Fish 女声、逐词字幕、TikTok/IG 规则） | `references/quote-reel.md` |
 | 做横版长片：分章、章节卡、简介时间码的规矩 | `references/format-long-chapters.md` |
 | 做横版长片：`film.py` 的流程、`film_config.py` 怎么写、生成影片和配乐 | `references/long-film.md` |
-| 虚拟主持人：稿子口吻、看法【觀點 N】、出镜几次几秒、表情、对口型、包装 | `references/virtual-host.md` |
+| 虚拟主持人：稿子口吻、看法【觀點 N】、造型（衣服／演播室／坐站可选）、出镜几次几秒、表情、对口型、包装 | `references/virtual-host.md` |
 | 做讲述片：门禁、事实分级、时间轴与气口、字幕、转场、侧链、封面 | `references/storytelling.md` |
 | 生成旁白、剪静音、排片长、核读音 | `references/tts.md`（先看速查） |
 | 四趟的全部命令、中间件对账 | `references/pipeline.md` |
@@ -216,7 +216,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - 素材与下载：`chatcut_dl.py`、`sort_downloads.py`、`music_index.py`、`sfx_index.py`
 - 查证：`facts.py`（逐句核对，出 `核對表.md`、签字）
 - 开片 / 看状态 / 交付检查：`episode.py`（预设在 `presets/`）
-- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片（横竖版都行）和主持人对口型、`fvsr_batch.py` 放大、`cover_long.py` 封面、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
+- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片（横竖版都行）和主持人对口型、`host_kit.py` 主持人造型库、`fvsr_batch.py` 放大、`cover_long.py` 封面、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
 - 发布与长任务：`publish.py`、`runlog.py`
 
 每个脚本的命令和注意事项见 `references/scripts.md`。回归测试在仓库根 `tests/`。

@@ -46,10 +46,12 @@ CARD_BG = {
 OPEN_VIDEO = 30.0                            # 开头 30 秒每一镜都要是会动的影片（用户 2026-12-18），check 会点名；0 = 不查
 
 # ---- 虚拟主持人（没有就不用管；references/virtual-host.md）----
-# HOST_IMAGE = r"D:\ani\虚拟主持人\v4\原图_年轻不笑.png"    # 蘇芸定稿图
+# HOST_KIT = "E2"                            # 造型库：服装字母＋演播室数字（python host_kit.py list 看选项）
+# HOST_CAM, HOST_CAMS = "坐中", {"04": "站全", "54": "站中"}   # 缺省机位；换机位的镜（坐中/坐側/坐全/站中/站側/站全）
+# HOST_IMAGE = r"D:\ani\虚拟主持人\v4\原图_年轻不笑.png"    # 不走造型库才写：一张底图
 # HOST_ACT = {"01": "An affectionate, playful question. Her eyebrows lift a little, she waits a beat."}   # 每句单独写表情（英文）
 # HOST_ZOOM = {"09": 1.10, "24": 1.12}       # 每次出镜裁得略不同
-# HOST_IMAGES = {"04": "素材/生成/H_全.png"}  # 换机位：这几镜用另一张底图（同一间书房，侧前方近景 / 拉远的全景）
+# HOST_IMAGES = {"04": "素材/生成/H_全.png"}  # 不走造型库时换机位：这几镜用另一张底图
 # HOST_LOOKS = {"04": "The SAME Chinese presenter as in the first image, seated a little right of centre in a wide view of her study,"}
 
 # ---- 包装 ----

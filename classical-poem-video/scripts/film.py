@@ -76,7 +76,8 @@ DEFAULTS = dict(
     HOST_PREFIX="H", HOST_ZOOM={},    # {镜号: 1.10}：每次出镜裁得略不同，不像同一张图反复用
     HOST_FOCUS=(0.66, 0.42),          # 放大时对准哪里（主持人坐画面右三分之一）
     HOST_IMAGE=None, HOST_LOOK="", HOST_ACT={},     # anyflow.py host 用：定稿图、外貌一句、{镜号: 这一句的表情}
-    HOST_IMAGES={}, HOST_LOOKS={},    # 换机位的那几镜：{镜号: 另一张底图}、{镜号: 那张图里她在哪、多近}；没写的用上面两个
+    HOST_IMAGES={}, HOST_LOOKS={}, HOST_FOCI={},    # 换机位的那几镜：{镜号: 另一张底图}、{镜号: 那张图里她在哪、多近}、{镜号: 放大对准哪里}；没写的用上面的
+    HOST_KIT=None, HOST_CAM="坐中", HOST_CAMS={},    # 从造型库挑（host_kit.py）："E2"＝服装 E＋演播室 2；缺省机位；{镜号: "站中"}
     # 包装（燈下說故人 那一版）：烧录字幕、左上角两行小标签（出处／主持人名字）
     BURN_SUBS=False, SUB_MAX=24, SUB_SIZE=60, SUB_Y=965, TAGS={}, TAG_SECS=4.0,
     SAY_SUBS=[],                      # vo_table.py 用：[(原字, 同音字)]，只改念的文本，字幕不动
@@ -122,12 +123,33 @@ def load_config(path, proj):
     for k, v in cfg.items():
         setattr(C, k, v)
     C.PROJ, C.CONFIG = proj, path
+    if C.HOST_KIT:
+        use_kit()
     if not C.SCRIPT:
         c = [f for f in os.listdir(proj) if re.match(r"讲述稿(_v[\d.]+)?\.md$", f)]
         if not c:
             die("配置里没写 SCRIPT，项目里也没有 讲述稿.md / 讲述稿_v*.md")
         C.SCRIPT = max(c, key=lambda f: os.path.getmtime(os.path.join(proj, f)))
         print("讲述稿：%s（配置里没写 SCRIPT，取最新的）" % C.SCRIPT)
+
+
+def use_kit():
+    """HOST_KIT / HOST_CAMS → 每个主持镜的底图、外貌那句、放大时对准哪里。单独写在 HOST_IMAGES / HOST_LOOKS / HOST_FOCI 里的不动。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (here, os.path.join(here, "longfilm"), os.path.expanduser("~/.claude/skills/classical-poem-video/scripts/longfilm")):
+        if os.path.isfile(os.path.join(d, "host_kit.py")):
+            if d not in sys.path:
+                sys.path.append(d)
+            break
+    else:
+        die("配置里写了 HOST_KIT，找不到 host_kit.py（和 film.py 放一起）")
+    import host_kit as K
+    pic, look, foc = K.spec(C.HOST_KIT, C.HOST_CAM)
+    C.HOST_IMAGE, C.HOST_LOOK, C.HOST_FOCUS = pic, look, foc
+    im, lk, fo = {}, {}, {}
+    for n, cam in C.HOST_CAMS.items():
+        im[n], lk[n], fo[n] = K.spec(C.HOST_KIT, cam)
+    C.HOST_IMAGES, C.HOST_LOOKS, C.HOST_FOCI = {**im, **C.HOST_IMAGES}, {**lk, **C.HOST_LOOKS}, {**fo, **C.HOST_FOCI}
 
 
 # ---------------- 小工具 ----------------
@@ -843,7 +865,7 @@ def plan(s, T):
             return "!! 没有画面（缺 主持片 %s：anyflow.py host %s）" % ("、".join(gone), n), [], None
 
         def go_host(D, fv, fa):
-            r_clips(fv, fa, D, hc, slow=False, zoom=C.HOST_ZOOM.get(n, 1.0), focus=C.HOST_FOCUS)
+            r_clips(fv, fa, D, hc, slow=False, zoom=C.HOST_ZOOM.get(n, 1.0), focus=C.HOST_FOCI.get(n, C.HOST_FOCUS))
             silent(fa, D)                # 原声就是旁白本身，混进来会重一遍
             return "主持"
         return "主持 " + "+".join(os.path.basename(clip_path(c)) for c in hc), [clip_path(c) for c in hc], go_host
@@ -887,7 +909,7 @@ def shot_sig(s, T):
     n = s["n"]
     what, srcs, fn = plan(s, T)
     if is_host(s):
-        recipe = ["host", repr(host_clips(s)), C.HOST_ZOOM.get(n, 1.0), list(C.HOST_FOCUS)]
+        recipe = ["host", repr(host_clips(s)), C.HOST_ZOOM.get(n, 1.0), list(C.HOST_FOCI.get(n, C.HOST_FOCUS))]
     elif n in C.SPEC and what.startswith("SPEC"):
         recipe = ["spec", repr(C.SPEC[n]), C.LABEL_NOTE.get(n), C.MUTE_EXT]
     elif n in C.CARD_BG and what.startswith("卡底"):
@@ -1067,7 +1089,7 @@ def sub_events(T, t0=0.0, t1=None):
 def cmd_check(T):
     bad = 0
     names = {s["n"] for s, _, _ in T.spans}
-    for tab in ("SPEC", "CARD_BG", "CLIPS", "LABEL_NOTE", "CARD_EN", "TAGS", "HOST_ZOOM", "HOST_ACT", "HOST_IMAGES", "HOST_LOOKS"):
+    for tab in ("SPEC", "CARD_BG", "CLIPS", "LABEL_NOTE", "CARD_EN", "TAGS", "HOST_ZOOM", "HOST_ACT", "HOST_IMAGES", "HOST_LOOKS", "HOST_FOCI", "HOST_CAMS"):
         stray = sorted(k for k in getattr(C, tab) if k not in names)
         if stray:                     # SPEC["5"] 写成了 "5"，稿子里是 "05"：原来静默不生效
             print("  !! %s 里这些镜号稿子里没有：%s" % (tab, "、".join(map(str, stray)))); bad += 1
