@@ -265,6 +265,9 @@ def main():
         ok(t.count("### ") == 10 and "### A" not in t and "### 1" not in t, "选项图任务书：10 张，现用的那套不重出")
         r = subprocess.run([sys.executable, "-X", "utf8", os.path.join(SCRIPTS, "longfilm", "host_kit.py"), "check", "E2", "坐中", "坐側"], capture_output=True, text=True, encoding="utf-8")
         ok(r.returncode == 1 and "坐側 还没有" in r.stdout and "坐中" not in r.stdout.replace("坐側", ""), "check：缺哪张说哪张")
+        r = subprocess.run([sys.executable, "-X", "utf8", os.path.join(SCRIPTS, "longfilm", "host_kit.py"), "brief", "E2", "站全", "坐中"], capture_output=True, text=True, encoding="utf-8")
+        t = open(os.path.join(lib, "E2", "出圖任務書.md"), encoding="utf-8").read().split("### ") if r.returncode == 0 else ["", "", ""]
+        ok("E2/站全.png" in t[2].split("參考圖")[1] and "fourth attached" in t[2] and "fourth attached" not in t[1], "底图任务书：第二张起挂上先定好的那张")
         os.environ.pop("HOST_LIB")
         put("build/film_config.py", CONFIG.replace(', "03": "Quiet, her eyes soften, no smile."', ""))
         rc, o = run("longfilm/anyflow.py", p, "host", "--plan", "--redo")

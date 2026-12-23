@@ -34,8 +34,8 @@ OUTFITS = {
           "a soft ivory knitted cardigan worn open over a cream stand-collar blouse buttoned to the neck, with a long camel wool skirt, small pearl stud earrings", "in an ivory cardigan"),
     "D": ("酒紅絲絨旗袍", "宮廷、年節、熱鬧的題",
           "a long wine-red velvet qipao with a high mandarin collar, long sleeves and thin matching piping, hem at mid-calf, small pearl stud earrings", "in wine-red velvet"),
-    "E": ("炭灰西裝", "查案、翻史料、破除傳說的題",
-          "a well-cut charcoal-grey blazer, buttoned once, over an ivory silk blouse with a small stand collar, with matching long charcoal trousers, small pearl stud earrings", "in a charcoal blazer"),
+    "E": ("炭灰西裝長裙", "查案、翻史料、破除傳說的題",
+          "a well-cut charcoal-grey blazer, buttoned once, over an ivory silk blouse with a small stand collar, with a matching long charcoal wool skirt, softly A-line, falling to the ankles, small pearl stud earrings", "in a charcoal blazer"),
     "F": ("黛紫宋式褙子", "宋代的題；容易和故事裡的人混，少用",
           "a modern tailored take on a Song-dynasty beizi: a knee-length dusty-plum jacket with two narrow straight collar bands running down in parallel, never crossed, over an ivory top closed at the neck, with a long pleated grey skirt, small pearl stud earrings", "in a dusty-plum long jacket"),
 }
@@ -179,8 +179,10 @@ def cmd_brief(kit, cams):
     if miss:
         print("!! 参考图还没收到（先出选项图）：" + "、".join(miss))
     p = os.path.join(LIB, o + s, "出圖任務書.md")
-    items = [(c, CAMS[c][0], [FACE, wear, room], prompt(kit, c), picture(kit, c)) for c in cams]
-    head = ("# 主持人底圖 %s：%s＋%s（%d 張）\n\n給 ChatGPT 的一句話：\n\n```\n請讀 %s，照裡面每一段的英文提示詞和三張參考圖逐張生成，存到每一段寫的位置。先出「%s」一張給我看，我說好再出其餘的。"
+    first = picture(kit, cams[0])                    # 第一张定了以后，其余几张也挂它：同一条裙子、同一批家具才对得上
+    same = "\nThe fourth attached picture already shows her in this room: keep the same clothes from head to toe, the same furniture and the same light; only her pose and the camera change."
+    items = [(c, CAMS[c][0], [FACE, wear, room] + ([first] if i else []), prompt(kit, c) + (same if i else ""), picture(kit, c)) for i, c in enumerate(cams)]
+    head = ("# 主持人底圖 %s：%s＋%s（%d 張）\n\n給 ChatGPT 的一句話：\n\n```\n請讀 %s，照裡面每一段的英文提示詞和參考圖逐張生成，存到每一段寫的位置。先出「%s」一張給我看，我說好再出其餘的。"
             "不要改提示詞，不要放大，不要在圖上加字。\n```\n%s\n這一套另外看：六張是同一間屋子、同一身衣服；全景裡臉不小於畫面高的六分之一。\n"
             % (o + s, OUTFITS[o][0], SETS[s][0], len(items), p.replace("\\", "/"), cams[0], RULES))
     write(p, head, items)
