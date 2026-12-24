@@ -23,6 +23,7 @@ python episode.py new <项目目录> --type long --title 片名
 | `music_prompts.py` | 各段配乐的描述和秒数 | **填** |
 | `vo_table.py` | 讲述稿 → `vo_lines.json`：一镜一条、去掉【觀點】等标记、换同音字 | 不改 |
 | `anyflow.py` + `comfy/` | **现用的影片路线**：本机 AnyFlow（H3 四步），`clips` 出影片镜、`host` 出主持人对口型 | 不改 |
+| `title_page.py` | 把片名印在画面里的纸上，手经过时挡得住字（开头不另停三秒放片名，见 `virtual-host.md`） | 命令行给片名和四个角 |
 | `fvsr_batch.py` | 放大：`素材/影片_720/` → FlashVSR+ → `素材/影片/` 1080p | 不改 |
 | `run_pika.py` + `pika_seedvr2.py` | 旧路线：Pika 8 步 HD → SeedVR2。要首尾两帧的镜还用它（`--up none` 再走 `fvsr_batch.py`） | 不改 |
 | `mm_music.py` | 本机 MiniMax Music3 出纯音乐 | 不改 |
@@ -45,6 +46,7 @@ python episode.py new <项目目录> --type long --title 片名
   | 其余（`[實]` `[檔＋動畫]` `[動畫]` `[卡]`…） | 查 `SPEC` 和 `CARD_BG`；都没有、又不是只有大字的卡，就是**缺画面** |
 
 - **无旁白的镜是卡**，停 `CARD` 秒（末镜停 `ENDHOLD` 秒）。说明里有「片名卡」的出 `TITLE_BIG`，有「章節卡」的出章名；
+  **片名卡也可以有旁白**：字叠在会动的画面上，照旁白的长度走，不单独停三秒（主持人版优先用这种）；
   带旁白的 `[卡]` 镜说明里写「字卡」和「引号里的字」，就把那几个字打在正中。
 - **旁白表** `<项目>/vo_lines.json`：`[{"id": "VO_001", "shot": "01", "txt": 全句, "subs": [分好的字幕句…]}]`，
   音频在 `build/vo/<id>.mp3`。时间轴归中文旁白，镜间留 `GAP` 秒；要紧的短句（「她回來了。」0.8 秒）在 `HOLD` 里加停顿，不然画面一闪就过。用 `python vo_table.py` 从讲述稿出，别手抄：

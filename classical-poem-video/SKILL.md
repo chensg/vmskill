@@ -216,7 +216,7 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - 素材与下载：`chatcut_dl.py`、`sort_downloads.py`、`music_index.py`、`sfx_index.py`
 - 查证：`facts.py`（逐句核对，出 `核對表.md`、签字）
 - 开片 / 看状态 / 交付检查：`episode.py`（预设在 `presets/`）
-- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片（横竖版都行）和主持人对口型、`host_kit.py` 主持人造型库、`fvsr_batch.py` 放大、`cover_long.py` 封面、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
+- 横版长片：`film.py`（合成）、`longfilm/`（`vo_table.py` 旁白表、`anyflow.py` 影片（横竖版都行）和主持人对口型、`host_kit.py` 主持人造型库、`fvsr_batch.py` 放大、`cover_long.py` 封面、`title_page.py` 片名印在画面里的纸上、`run_pika.py`、`pika_seedvr2.py`、`mm_music.py`、`frame_strips.py`、`sep_vocals.py`、`fish_en.py`）
 - 发布与长任务：`publish.py`、`runlog.py`
 
 每个脚本的命令和注意事项见 `references/scripts.md`。回归测试在仓库根 `tests/`。

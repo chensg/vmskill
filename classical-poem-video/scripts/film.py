@@ -308,6 +308,8 @@ def timeline(shots, need_audio=True):
             T.audio += [a, np.zeros(int(after(s) * C.SR), np.float32)]
             T.items.append({"id": s["vo"]["id"], "n": s["n"], "start": start})
             t += L + after(s)
+            if "片名卡" in s["desc"] and C.TITLE_BIG:       # 有旁白的片名卡：字叠在会动的画面上，不另停三秒（12-24 李清照改开头）
+                T.centers.append((start, t, C.TITLE_BIG))
             if s["tag"].startswith("卡") and "字卡" in s["desc"]:
                 q = re.findall(r"「([^」]+)」", s["desc"])
                 if q:
@@ -1332,7 +1334,11 @@ def cmd_en(T, shots, out, check_only):
     cards = []
     for s, a, b in T.spans:
         if s["n"] in C.CARD_EN:
-            cards.append((a + (0.8 if s is shots[-1] else 0.3), b - 0.3, C.CARD_EN[s["n"]]))
+            i = next((i for i, x in enumerate(subs) if a - 1e-6 <= x[0] < b), None) if s["vo"] else None
+            if i is not None:         # 有旁白的卡：并进这一镜的第一条字幕，不另起一条和它叠着
+                subs[i] = (subs[i][0], subs[i][1], C.CARD_EN[s["n"]].replace("\n", " · ") + "\n" + subs[i][2])
+            else:
+                cards.append((a + (0.8 if s is shots[-1] else 0.3), b - 0.3, C.CARD_EN[s["n"]]))
     write_srt(os.path.join(out, C.NAME + ".en.srt"), sorted(subs + cards))
     write_chapters(os.path.join(out, C.NAME + "_章节时间码_en.txt"), T.chapters, en=True)
     print("EN_DONE", m4a, f"{dur(m4a):.3f}s", "字幕", len(subs) + len(cards), "条")
