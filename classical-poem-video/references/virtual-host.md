@@ -125,7 +125,7 @@ python -X utf8 anyflow.py host --plan    # 看看帧数和提示词，不碰显�
 python runlog.py …                       # 长任务用它起：
 #   python -X utf8 anyflow.py host       # 对口型 → 素材/影片_720/H*.mp4，约 1.4 秒一帧，第一条多等 4 分钟
 #   python -X utf8 anyflow.py clips      # 影片镜（vid_prompts.py）
-#   python -X utf8 fvsr_batch.py         # 放大 → 素材/影片/
+#   python -X utf8 fvsr_batch.py         # 放大 → 素材/影片/；重出过的会换掉旧的
 python film.py check                     # 嘴型、超长、缺片、开头 30 秒、章节名一次查完
 python film.py final
 ```

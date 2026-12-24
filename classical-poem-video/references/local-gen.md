@@ -151,3 +151,4 @@ for (const [k,u] of Object.entries(srcs)) { await app.loadGraphData(await (await
 - **「走路的人要朝前走」只写在真有人走的镜**（`+ WALK`）。以前放在每条的结尾，站着不动的人也会走出去
   （2026-12-23 四条对照：两个种子，有这句的都走了，没这句的都站住）。
 - 出坏了换种子重跑（`anyflow.py clips <id> --redo --seed 7`），别往提示词里加禁令；两个种子都不行就退回静帧慢推。
+  重跑完**再跑一遍 `fvsr_batch.py`**：它认得出原片换过，只重新放大那几条。

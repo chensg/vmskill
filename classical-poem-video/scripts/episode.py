@@ -11,7 +11,8 @@ new      建 <项目>/build/ 和 素材/，从本脚本所在的 scripts/ 复制
          music_prompts.py。再生成讲述稿 / 查证记录 / 素材处理说明的骨架；
          记下引擎的提交号。**已有的文件一个都不覆盖。**
 status   二十行左右：稿子、门禁、旁白、素材、中间件、交付物各到哪一步了。接手一支片先跑它。
-deliver  交付前能用机器验的那些：封装、响度、片长、字幕、英文轨、封面、发布文案、章节时间码、门禁。
+deliver  交付前能用机器验的那些：封装、响度、片长、字幕、英文轨、封面、发布文案、章节时间码、门禁、素材来源表。
+         长片再问一遍 film.py check：缺画面、录音还是旧稿的不放行；[生] 镜缺影片、拿别的顶着的点名提醒。
          **只打印没过的**，`-v` 连通过的一起打印；全过退出码 0。
          人才判得了的（好不好听、画面对不对）还在 references/checklist.md。
 
@@ -258,7 +259,7 @@ DOCS = {
 
 
 LONG_DOCS = {
-    "讲述稿.md": "# {title}\n\n> 片型：横版长片。写完交给用户读一遍（门禁一）。做法见 references/long-film.md。\n"
+    "讲述稿.md": "# {title}\n\n> 片型：横版长片。写完交给用户读一遍（门禁一），签字写进 build/film_config.py 的 GATE_SCRIPT_OK。做法见 references/long-film.md。\n"
                  "> 镜头行写成 `**镜号** [标签] 画面说明`，旁白另起一行，用 > 开头，｜ 分字幕句；引诗的镜在行尾加 ＋[詩]。\n"
                  "> 写完跑 python vo_table.py 出旁白表。有主持人的片子先读 references/virtual-host.md。\n"
                  "> 标签：[主持] 虚拟主持人出镜｜[生·影片] 生成短片｜[推] 静帧慢推｜[實] 实拍或照片｜[檔＋動畫] 档案页｜[動畫] 地图路线｜[卡] 片名卡、章節卡、字卡。\n"
@@ -341,6 +342,29 @@ def cmd_new(proj, kind, title):
     print("下一步：写 查证记录.md → 讲述稿.md → 门禁一。做法见 references/%s" % fmt)
 
 
+# ---------------- 长片（film.py）----------------
+GATES = (("GATE_SCRIPT_OK", "门禁一"), ("GATE_PREVIEW_OK", "门禁二"))
+
+
+def gate_text(c):
+    """「门禁一 已签：…；门禁二 未签」。长片配置里可能连字段都没有（2026-12-25 之前铺的），那不叫未签。"""
+    say = lambda k: "已签：" + str(c[k]).strip()[:36] if str(c.get(k, "")).strip() else "未签" if k in c else "配置里没有这一项"
+    return "；".join("%s %s" % (name, say(k)) for k, name in GATES)
+
+
+def film_check(proj):
+    """film.py check 的输出。用项目自己那份：片子就是它渲的；项目里没有才用技能里这份。"""
+    film = next(f for f in (os.path.join(proj, "build", "film.py"), os.path.join(HERE, "film.py")) if os.path.isfile(f))
+    return subprocess.run([sys.executable, film, "check", "--proj", proj], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+
+
+def film_line(out, head):
+    """check 末尾那几行里的一行（「缺影片顶替…」「录音…」「外部素材…」）；没有返回 None＝项目里的 film.py 是旧版。"""
+    m = re.search(r"(?m)^(?:!! )?(%s.*)$" % head, out)
+    return m.group(1) if m else None
+
+
 # ---------------- status ----------------
 def cmd_status(proj):
     proj = os.path.abspath(proj)
@@ -370,23 +394,30 @@ def cmd_status(proj):
 
     if os.path.isfile(os.path.join(proj, "build", "film_config.py")):
         print("配置    build/film_config.py（长片，走 film.py）：逐镜缺什么跑 `python film.py check --proj <项目目录>`")
-        film = next((f for f in (os.path.join(proj, "build", "film.py"), os.path.join(HERE, "film.py")) if os.path.isfile(f)), None)
-        if film:
-            # 长片的进度就是「几镜有画面」：直接问 film.py check，不自己再猜一遍
-            r = subprocess.run([sys.executable, film, "check", "--proj", proj], capture_output=True, text=True,
-                               encoding="utf-8", errors="replace")
-            rows = re.findall(r"(?m)^\s*鏡\s*(\S+) .*$", r.stdout)
-            bad = re.findall(r"(?m)^\s*鏡\s*(\S+) .*!!.*$", r.stdout)
-            head = re.search(r"全片 [\d.]+ 分钟", r.stdout)
-            if rows:
-                print("        %s，%d 镜，缺画面 %d 镜%s" % (head.group(0) if head else "", len(rows), len(bad),
-                                                         ("（%s）" % short_list(bad, 6)) if bad else ""))
-                if bad:
-                    nxt.append("补画面 %d 镜（film.py check）" % len(bad))
-                if re.search(r"配乐 段\d+：.*!!", r.stdout):
-                    print("        配乐有缺的段"); nxt.append("补配乐")
-            else:
-                print("        film.py check 还跑不通（稿子 / 旁白表 / 配置没齐）：%s" % "".join((r.stdout + r.stderr).strip().splitlines()[-1:])[:120])
+        fc = load_config(os.path.join(proj, "build", "film_config.py"))
+        print("        " + gate_text(fc))
+        if "GATE_SCRIPT_OK" in fc and not str(fc["GATE_SCRIPT_OK"]).strip():
+            nxt.append("门禁一（build/film_config.py）")
+        # 长片的进度就是「几镜有画面」：直接问 film.py check，不自己再猜一遍
+        r = film_check(proj)
+        rows = re.findall(r"(?m)^\s*鏡\s*(\S+) .*$", r.stdout)
+        bad = re.findall(r"(?m)^\s*鏡\s*(\S+) .*!!.*$", r.stdout)
+        head = re.search(r"全片 [\d.]+ 分钟", r.stdout)
+        if rows:
+            print("        %s，%d 镜，缺画面 %d 镜%s" % (head.group(0) if head else "", len(rows), len(bad),
+                                                     ("（%s）" % short_list(bad, 6)) if bad else ""))
+            if bad:
+                nxt.append("补画面 %d 镜（film.py check）" % len(bad))
+            if re.search(r"配乐 段\d+：.*!!", r.stdout):
+                print("        配乐有缺的段"); nxt.append("补配乐")
+            for head_ in ("录音还是旧稿 ", "缺影片顶替 "):
+                line = film_line(r.stdout, head_)
+                if line:
+                    print("        " + line.split("（")[0])
+                    if head_.startswith("录音"):
+                        nxt.append("重录改过稿的旁白")
+        else:
+            print("        film.py check 还跑不通（稿子 / 旁白表 / 配置没齐）：%s" % "".join((r.stdout + r.stderr).strip().splitlines()[-1:])[:120])
         pv = glob.glob(os.path.join(proj, "成片", "*预览*.mp4")) + glob.glob(os.path.join(proj, "门禁二", "*.mp4"))
         if pv:
             print("        预览 / 门禁二片 %d 个：%s" % (len(pv), short_list(sorted(os.path.basename(x) for x in pv), 3)))
@@ -396,10 +427,8 @@ def cmd_status(proj):
             nxt.append("讲述稿交给用户读（门禁一），签了再 episode.py new 铺 build/")
     for d, c in cfgs:
         tag = os.path.relpath(d, proj)
-        g1, g2 = str(c.get("GATE_SCRIPT_OK", "")).strip(), str(c.get("GATE_PREVIEW_OK", "")).strip()
-        print("[%s] 门禁一 %s；门禁二 %s" % (tag, ("已签：" + g1[:36]) if g1 else "未签",
-                                           ("已签：" + g2[:36]) if g2 else "未签"))
-        if not g1:
+        print("[%s] %s" % (tag, gate_text(dict({k: "" for k, _ in GATES}, **c))))
+        if not str(c.get("GATE_SCRIPT_OK", "")).strip():
             nxt.append("门禁一（%s）" % tag)
         langs = c.get("LANGS") or ["zh"]
         parts = []
@@ -596,12 +625,29 @@ def cmd_deliver(proj, video, kind, mono, verbose, en_only=False):
             res.append(("提醒", "逐句核对", fmsg + "：facts.py 会把每句旁白和原文摆在一起，发之前值得过一遍"))
         else:
             add(fst == "ok", "逐句核对", fmsg, fmsg + " —— 跑 facts.py，对着 核對表.md 重读一遍再 sign")
-    for d, c in cfgs:
-        for k, name in (("GATE_SCRIPT_OK", "门禁一"), ("GATE_PREVIEW_OK", "门禁二")):
+    fcp = os.path.join(proj, "build", "film_config.py")
+    fc = load_config(fcp) if os.path.isfile(fcp) else None
+    for f, c in [(os.path.join(os.path.relpath(d, proj), "segment_config.py"), c) for d, c in cfgs] + ([(os.path.relpath(fcp, proj), fc)] if fc is not None else []):
+        for k, name in GATES:
             if kind == "short" and name == "门禁二":
                 continue                        # Short 免门禁二（用户 2026-12-08）
-            add(bool(str(c.get(k, "")).strip()), "门禁", "%s 已签（%s）" % (name, os.path.relpath(d, proj)),
-                "%s 没签字（%s 的 %s 是空的）" % (name, os.path.relpath(d, proj), k))
+            if fc is c and k not in c:          # 2026-12-25 之前铺的长片，配置里没有这两项
+                res.append(("提醒", "门禁", "%s 没法验：%s 里没有 %s，用户点过头就补上这一行" % (name, f, k)))
+                continue
+            add(bool(str(c.get(k, "")).strip()), "门禁", "%s 已签（%s）" % (name, f), "%s 没签字（%s 的 %s 是空的）" % (name, f, k))
+    if fc is not None:                          # 长片：画面、录音、找来的素材都问 film.py check。2026-12-25 之前这一段整个没有
+        r = film_check(proj)
+        out = r.stdout + r.stderr
+        si, ff = film_line(out, "缺影片顶替"), film_line(out, "外部素材 ")
+        why = [l.strip() for l in out.splitlines() if "!!" in l and not re.match(r"!! (?:缺影片顶替|录音还是旧稿|有 \d+ 处|这 \d+ 个)", l)]
+        add(r.returncode == 0, "画面和旁白", "film.py check 通过", "film.py check 没过：%s" % ("；".join(why[:5]) or out.strip()[-200:]))
+        if si and not si.startswith("缺影片顶替：没有"):
+            res.append(("提醒", "缺影片", si))
+        if si is None and "全片" in out:
+            res.append(("提醒", "画面和旁白", "build/film.py 是旧版，不报「改稿没重录」「[生] 镜缺影片在顶替」「找来的素材」：把技能里的 film.py 拷过去再验一遍"))
+        if ff:
+            add(os.path.isfile(os.path.join(proj, "素材来源.md")), "素材来源", "有 素材来源.md",
+                "用了找来的素材，却没有 素材来源.md（%s）—— 长片没有 credits 命令，手写：文件、作者、授权、出处，署名跟着片子走" % ff[:160])
 
     fails = [r for r in res if r[0] == "FAIL"]
     for lv, key, msg in res:

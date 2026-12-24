@@ -54,7 +54,8 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 对着原文重读一遍，看先后、人物、数字、谁做的，改完 `facts.py <项目目录> sign "改了哪几处"`。
 引文没错、说法却写反了，机器看不出来（《李清照》v1 两批书箱先后写反，一路做到成片）。没签、或签完又改了稿，`deliver` 会拦。
 
-脚本里是 `GATE_SCRIPT_OK` / `GATE_PREVIEW_OK` 两个字符串，**留空就拦住 `budget`**（出图前那一步）。
+脚本里是 `GATE_SCRIPT_OK` / `GATE_PREVIEW_OK` 两个字符串，**留空就拦住 `budget`**（出图前那一步）；
+长片写在 `build/film_config.py`，没有 `budget`，由 `episode.py deliver` 拦。
 写人话，不写 `True`。第二道经常直接改数字：《经度》段五估 138.0s，旁白实测 130.5s。
 有平台硬线时这个差额是致命的，而它只在这个窗口里看得见。见 `references/storytelling.md` 第〇节。
 
@@ -152,8 +153,9 @@ description: 把一个真实故事、一首古诗词或一首成品歌做成短�
 - 封面：`cover` / `cover en`，跑完自己量文字底下的对比度。横版字号用户定过，见 `references/storytelling.md`「封面」。
   封面帧要手动 remux 嵌进 mp4（`-disposition:v:1 attached_pic`，`-c copy`）。
 - **用了找来的素材（图或音乐），`credits` 导出的素材来源表是交付物的一部分**，署名要跟着片子走。
+  长片没有 `credits`，手写 `素材来源.md`（文件、作者、授权、出处）；找来的配乐机器认不出来，自己记得写上。
 - 交付前先跑 **`python episode.py deliver <项目目录>`**：封装、响度、片长、字幕、英文轨、封面、发布文案、
-  章节时间码、门禁，只打印没过的。它过了，再对 `references/checklist.md` 里要人判的那些。
+  章节时间码、门禁、素材来源表；长片还查缺不缺画面、录音是不是还是旧稿。只打印没过的。它过了，再对 `references/checklist.md` 里要人判的那些。
 
 交付时要**主动说**：哪几处是妥协的；哪几处和原计划不同、为什么；还留了什么可以改的口子
 （换某张图只需重跑哪几趟）；三条轴各取了什么值。

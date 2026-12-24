@@ -5,6 +5,8 @@
 差别只有十来个常数和一张外部素材表。这里把常数和表放进 <项目>/build/film_config.py，流程只此一份。
 
     python film.py check                # 读稿、排时间轴，逐镜报画面从哪来；缺画面的标 !!。不渲染
+                                        # 末尾三行：哪几条录音还是旧稿、用了哪些找来的素材、哪几个 [生] 镜缺影片、拿别的顶着
+    python film.py check --ok VO_12 VO_30   # 这几条改过字，但听过了、不用重录：销账（英文轨：en check --ok …）
     python film.py srt                  # 只出中文 SRT 和章节时间码（改了字幕切法不用重渲）
     python film.py tsv                  # build/_shots.tsv：镜号、标签、秒数、章、画面说明、旁白（写提示词、算帧数用）
     python film.py gate2                # 门禁二片：看稿画面 + 旁白 + 配乐 + 烧录字幕 → <项目>/门禁二/
@@ -22,6 +24,7 @@
   讲述稿    `## 章名` 分章；镜头行 `**镜号** [标签] 画面说明`，带 `＋[詩]` 的镜把旁白里引号内的诗句竖排在右侧。
             正文取 BODY[0] 到 BODY[1] 之间。无旁白的镜是卡：说明里有「片名卡」「章節卡」的出正中大字。
   旁白      <项目>/vo_lines.json：[{id, shot, txt, subs:[…]}]；音频 build/vo/<id>.mp3。时间轴归中文旁白。
+            build/vo/_recorded.json 记着每条录的是哪句话，改了稿没重录的每次 check 都报。
   画面      [生…] → 素材/影片/<前缀><镜号>.mp4（CLIPS 可给一镜多条）；[推] → 静帧慢推；
             [主持] → 素材/影片/H<镜号>.mp4（对口型片，longfilm/anyflow.py host 出）：不放慢、不带原声，
             check / final 会拿影片里的声音和现在的旁白逐段比，旁白重录过就报（references/virtual-host.md）；
@@ -1096,8 +1099,123 @@ def sub_events(T, t0=0.0, t1=None):
             for a, b, x in T.subs if t0 - 1e-6 <= a < t1]
 
 
+# ---------------- 录音和稿子对账 ----------------
+REC = "_recorded.json"                # 旁白目录里：{id: {"say": 录的是哪句, "audio": 录音的指纹}}。fish_en.py 写的是同一种
+
+
+def words(t):
+    """只留念得出来的字：标点、空格、大小写不算改稿。"""
+    return "".join(c for c in t.casefold() if c.isalnum())
+
+
+def say_of(v):
+    return v.get("say") or v.get("txt") or ""
+
+
+def sha1(p):
+    import hashlib
+    return hashlib.sha1(open(p, "rb").read()).hexdigest()
+
+
+def take_id(d, i):
+    """这条录音的指纹；没有录音返回 None。vo_trim.py 原地剪过静音的认它备份的原件：剪一刀不算重录。
+    按内容找原件，不按文件名：剪过以后又改了名、两条放反了，照样认得出录的是哪句。"""
+    p = os.path.join(d, i + ".mp3")
+    if not os.path.isfile(p):
+        return None
+    h, o = sha1(p), d.rstrip("/\\") + "_orig"
+    led = os.path.join(o, "_trimmed.json")
+    if os.path.isfile(led):
+        for f, x in json.load(io.open(led, encoding="utf-8")).items():
+            if x == h and os.path.isfile(os.path.join(o, f)):
+                return sha1(os.path.join(o, f))
+    return h
+
+
+def recorded(d, now, was=None, norm=lambda x: x, accept=()):
+    """哪几条录音录的还是旧稿。返回 ([(id, 录的那句, 现在这句)…], [只改了标点的 id], 是不是第一次记账)，顺手更新账本。
+
+    now＝{id: 现在要念的}；was＝{id: 上一版旁白表里的}（vo_table.py 覆盖旧表之前给）。录音换过、或者第一次见，
+    就当它是照 was 录的（没有就照 now）。录音没换，账就一直不动，所以没重录的每次都报 ——
+    原来拿旧旁白表比，表一覆盖就再也不提了，成片是新字幕配旧声音（2026-12-24 查出）。"""
+    p = os.path.join(d, REC)
+    book = json.load(io.open(p, encoding="utf-8")) if os.path.isfile(p) else {}
+    heard = {e["audio"]: e["say"] for e in book.values()}          # 录音改了名（镜号重排）也认得出录的是哪句
+    new, stale, dots = dict(book), [], []
+    for i, say in now.items():
+        t = take_id(d, i)
+        if t is None:
+            continue
+        e = book.get(i)
+        if i in accept or not e or e["audio"] != t:
+            e = {"say": say if i in accept else heard.get(t) or (was or {}).get(i) or say, "audio": t}
+        if words(norm(e["say"])) != words(norm(say)):
+            stale.append((i, e["say"], say))
+        elif words(e["say"]) != words(say):                        # 只是繁简不同（手写的表后来改用 vo_table.py 出）
+            e = dict(e, say=say)
+        elif e["say"] != say:
+            dots.append(i)
+        new[i] = e
+    if new != book:
+        with io.open(p, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(new, f, ensure_ascii=False, indent=1, sort_keys=True)
+    return stale, dots, bool(new) and not book
+
+
+def differ(a, b, n=9):
+    """两句话从哪儿开始不一样，各抄一小段。"""
+    k = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    cut = lambda s: ("…" if k > n else "") + s[max(0, k - n):k + n] + ("…" if len(s) > k + n else "")
+    return "录的是「%s」，现在是「%s」" % (cut(a), cut(b))
+
+
+def tell_voice(T, accept=()):
+    """旁白对账，打印一行结论；返回录的还是旧稿的条数。"""
+    stale, dots, first = recorded(P(C.VO_DIR), {s["vo"]["id"]: say_of(s["vo"]) for s, _, _ in T.spans if s["vo"]}, accept=accept)
+    if first:
+        print("旁白账第一次记：现有录音都当作照现在的稿子录的，之前改过稿没重录的认不出来")
+    if dots:
+        print("只改了标点、录音没换 %d 条（停顿可能不一样，不算缺）：%s" % (len(dots), "、".join(dots)))
+    for i, a, b in stale:
+        print("  !! 旁白 %s %s" % (i, differ(a, b)))
+    print("录音对稿：都对得上" if not stale else "!! 录音还是旧稿 %d 条：%s（重录；听过觉得不用重录：python film.py check --ok <编号…>）"
+          % (len(stale), "、".join(i for i, _, _ in stale)))
+    return len(stale)
+
+
+def stand_ins(T):
+    """标了 [生]、却没有影片，正拿别的顶着的镜：[(镜号, 拿什么顶, [缺的影片])]。
+    12-07 有意留的退路（影片退回就不必改稿），但是没出成还是故意退的，这里分不出来，所以每次都点名。"""
+    out = []
+    for s, _, _ in T.spans:
+        how = {"静帧慢推": "慢推", "深底（字卡）": "深底"}.get(plan(s, T)[0])
+        if how and s["tag"].startswith("生"):
+            ids = C.CLIPS.get(s["n"], [C.VID_PREFIX + s["n"]])
+            out.append((s["n"], how, [x for x in ids if not os.path.exists(os.path.join(P(C.VID_DIR), x + ".mp4"))]))
+    return out
+
+
+def tell_stand_ins(T):
+    si = stand_ins(T)
+    few = lambda xs: " ".join(xs[:12]) + (" …" if len(xs) > 12 else "")          # 静帧阶段一百多镜都在顶，别刷一屏；逐镜的在上面
+    by = [(how, [n for n, h, _ in si if h == how]) for how in ("慢推", "深底")]
+    print("缺影片顶替：没有" if not si else "!! 缺影片顶替 %d 镜：%s（标了 [生]、没有影片，出的是首帧图慢推或深底。故意退的不用管；不是的，补 %s 再放大）"
+          % (len(si), "；".join("%s %s" % (how, few(ns)) for how, ns in by if ns), few([x for _, _, ids in si for x in ids])))
+
+
+def found_files(T):
+    """用到的找来的素材（素材/ 下的 外部、实物、档案）：有就要交 素材来源.md。"""
+    root, out = os.path.abspath(os.path.join(C.PROJ, "素材")) + os.sep, set()
+    for s, _, _ in T.spans:
+        for x in map(os.path.abspath, plan(s, T)[1]):
+            r = x[len(root):].replace("\\", "/") if os.path.normcase(x).startswith(os.path.normcase(root)) else ""     # relpath 跨盘会崩
+            if r.split("/")[0] in ("外部", "实物", "實物", "档案", "檔案"):
+                out.add(r)
+    return sorted(out)
+
+
 # ---------------- 命令 ----------------
-def cmd_check(T):
+def cmd_check(T, accept=()):
     bad = 0
     names = {s["n"] for s, _, _ in T.spans}
     for tab in ("SPEC", "CARD_BG", "CLIPS", "LABEL_NOTE", "CARD_EN", "TAGS", "HOST_ZOOM", "HOST_ACT", "HOST_IMAGES", "HOST_LOOKS", "HOST_FOCI", "HOST_CAMS"):
@@ -1136,6 +1254,10 @@ def cmd_check(T):
     print("章节（对外）：" + "；".join(f"{int(a) // 60}:{int(a) % 60:02d} {nm or '？'}" for a, nm in rows))
     for w in why:
         print("  !! " + w); bad += 1
+    bad += tell_voice(T, accept)
+    ff = found_files(T)
+    print("外部素材：没有" if not ff else "外部素材 %d 个：%s" % (len(ff), "、".join(ff)))
+    tell_stand_ins(T)
     print("没有缺的。" if not bad else "!! 有 %d 处缺东西，见上面带 !! 的行。" % bad)
     sys.exit(1 if bad else 0)
 
@@ -1272,7 +1394,7 @@ def wrap2(s, w=42):
     return s[:i] + "\n" + s[i + 1:]
 
 
-def cmd_en(T, shots, out, check_only):
+def cmd_en(T, shots, out, check_only, accept=()):
     """英文轨：只碰音频。每条英文从同一镜中文旁白的起点开始念，可用长度＝到下一条中文起点前 MARGIN 秒；
     超了先 atempo（≤TEMPO_MAX），再超就报出来改稿。配乐、环境声、侧链、响度都和中文轨同一套。"""
     en_src = io.open(P(C.SCRIPT_EN), encoding="utf-8").read()
@@ -1296,6 +1418,9 @@ def cmd_en(T, shots, out, check_only):
                     + ("" if r <= 1 else ("atempo" if r <= C.TEMPO_MAX else "!! 超槽，改稿")))
         if r > C.TEMPO_MAX:
             bad.append(f"{it['id']} 超 {L - it['room'] * C.TEMPO_MAX:.2f}s（{len(en_txt[it['id']].split())} 词）")
+    if os.path.isdir(P(C.VO_EN_DIR)):
+        for i, a, b in recorded(P(C.VO_EN_DIR), {it["id"]: en_txt[it["id"]] for it in items if it["id"] in en_txt}, accept=accept)[0]:
+            bad.append(f"{i} 改了稿没重录：{differ(a, b, 24)}（fish_en.py 再跑一遍会自动重录；念法没变的：film.py en check --ok {i}）")
     if check_only or bad:
         print("\n".join(rows))
         rs = [it["ratio"] for it in items if "ratio" in it]
@@ -1352,6 +1477,9 @@ def main(argv):
     proj, cfg, out = opt("--proj"), opt("--config"), opt("--out")
     allow = "--allow-missing" in argv
     argv = [a for a in argv if a != "--allow-missing"]
+    ok = []
+    if "--ok" in argv:
+        i = argv.index("--ok"); ok = argv[i + 1:]; del argv[i:]
     if not argv or argv[0] not in ("check", "srt", "tsv", "gate2", "shots", "part", "final", "en"):
         sys.exit(__doc__)
     what, rest = argv[0], argv[1:]
@@ -1368,6 +1496,9 @@ def main(argv):
         os.makedirs(out, exist_ok=True)
     shots = read_shots()
     T = timeline(shots)
+    lost = [i for i in ok if i not in {s["vo"]["id"] for s in shots if s["vo"]}]
+    if lost or (ok and what not in ("check", "en")):
+        die("旁白表里没有：%s" % "、".join(lost) if lost else "--ok 只跟在 check 或 en 后面")
     if what in ("srt", "gate2", "final", "en"):       # 会写章节时间码的命令开工前就拦，别渲完一小时才在最后一步死
         why = public_chapters(T.chapters, en=(what == "en"))[1]
         if why:
@@ -1382,7 +1513,7 @@ def main(argv):
             print("!! 这 %d 个 [生] 镜影片都在，却被 SPEC 盖掉、出的是 SPEC 画面：%s" % (len(hid), "、".join(hid)))
             print("   故意弃用的不用管；否则检查 film_config.py 有没有无条件往 SPEC 里补慢推")
     if what == "check":
-        cmd_check(T)
+        cmd_check(T, ok)
     elif what == "srt":
         cmd_srt(T, out)
     elif what == "tsv":
@@ -1405,7 +1536,9 @@ def main(argv):
     elif what == "final":
         cmd_render(T, out, None, allow)
     else:
-        cmd_en(T, shots, out, bool(rest) and rest[0] == "check")
+        cmd_en(T, shots, out, bool(rest) and rest[0] == "check", ok)
+    if what in ("part", "final"):                      # 夜里连着跑时没人看中间：渲完在末尾再说一遍
+        tell_voice(T); tell_stand_ins(T)
 
 
 if __name__ == "__main__":

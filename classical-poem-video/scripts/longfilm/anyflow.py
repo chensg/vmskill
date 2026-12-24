@@ -11,7 +11,8 @@
 **横竖版自己认**：build/ 里有 film_config.py ＝长片，1280×704；只有 segment_config.py ＝Short，704×1280，
 帧数由 vid_prompts.py 向讲述引擎现要每镜秒数（不手抄）。Short 只有 clips，没有 host。
 
-长任务用 runlog.py 起。要停：在 build/ 下建一个 STOP_ANYFLOW 文件，跑完手上这条就停。
+长任务用 runlog.py 起。要停：在 build/ 下建一个 STOP_ANYFLOW 文件，跑完手上这条就停（runlog 里后面的步骤也不跑）。
+有没出的：退出码 1（在 runlog 里：后面照跑，末行点名）。
 
 - 约 1.4 秒一帧（141 帧 196 秒，12-22 实测），第一条另加约 4 分钟载入模型；1280×704、24 帧、帧数 17k+5、最长 362 帧＝15.08 秒。
 - 起的是独立的测试版 ComfyUI（端口 8197），生产版（8188）在跑就等它，再让它放掉显存。
@@ -216,6 +217,15 @@ def load_proj(build, proj, what):
     F.C.PROJ, F.C.VID_DIR, F.C.STILL_PAT = proj, "素材/影片_1080", "素材/生成/{n}.png"
 
 
+def lacking(names):
+    """有没出的，不许算完成。在 runlog.py 里跑：记进它给的文件，后面的步骤照跑，日志末行点名；单独跑：退出码 1。"""
+    p = os.environ.get("RUNLOG_MISSING")
+    if not p:
+        sys.exit(1)
+    with open(p, "a", encoding="utf-8") as f:
+        f.write("%s：%s\n" % (os.path.basename(__file__), " ".join(names)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=["clips", "host"]); ap.add_argument("ids", nargs="*")
@@ -249,12 +259,12 @@ def main():
         print("!! 这几条找不到首帧图，会跳过：%s（放进 素材/生成/，文件名＝vid_prompts 里的首帧名）" % "、".join(lost))
     cg.guard_gpu()
     os.makedirs(dest, exist_ok=True)
-    stop, bad = os.path.join(build, "STOP_ANYFLOW"), []
+    stop, bad, halted = os.path.join(build, "STOP_ANYFLOW"), [], False
     p = start_server()
     try:
         for k, j in enumerate(todo, 1):
             if os.path.exists(stop):
-                print("看到 STOP_ANYFLOW，停"); bad += [x["name"] for x in todo[k - 1:]]; break
+                print("看到 STOP_ANYFLOW，停（下次跑之前先删掉这个文件）"); bad += [x["name"] for x in todo[k - 1:]]; halted = True; break
             out = os.path.join(dest, j["name"] + ".mp4")
             try:
                 img, au = prepare(j, dest)
@@ -279,6 +289,10 @@ def main():
             pass
         p.terminate(); p.wait(60)
     print("ANYFLOW_DONE", "没出的：" + " ".join(bad) if bad else "全部出完")
+    if halted or (bad and len(bad) == len(jobs)):
+        sys.exit(1)                                 # 叫停的、一条都没出的：后面的步骤不该接着跑
+    if bad:
+        lacking(bad)
 
 
 if __name__ == "__main__":

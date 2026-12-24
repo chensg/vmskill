@@ -18,19 +18,19 @@ python episode.py new <项目目录> --type long --title 片名
 | 文件（都在 `build/`） | 干什么 | 要不要改 |
 |---|---|---|
 | `film.py` | 合成：门禁二片、分部预览、全片、英文轨 | 不改 |
-| `film_config.py` | 这一支的常数和外部素材表 | **填** |
+| `film_config.py` | 这一支的常数、外部素材表、两道门禁的签字（`GATE_SCRIPT_OK` / `GATE_PREVIEW_OK`，空着 `deliver` 不放行） | **填** |
 | `vid_prompts.py` | 影片镜的动作提示词 | **填** |
 | `music_prompts.py` | 各段配乐的描述和秒数 | **填** |
 | `vo_table.py` | 讲述稿 → `vo_lines.json`：一镜一条、去掉【觀點】等标记、换同音字 | 不改 |
 | `anyflow.py` + `comfy/` | **现用的影片路线**：本机 AnyFlow（H3 四步），`clips` 出影片镜、`host` 出主持人对口型 | 不改 |
 | `title_page.py` | 把片名印在画面里的纸上，手经过时挡得住字（开头不另停三秒放片名，见 `virtual-host.md`） | 命令行给片名和四个角 |
-| `fvsr_batch.py` | 放大：`素材/影片_720/` → FlashVSR+ → `素材/影片/` 1080p | 不改 |
+| `fvsr_batch.py` | 放大：`素材/影片_720/` → FlashVSR+ → `素材/影片/` 1080p。原片重出过的会重新放大，旧成品挪进 `_旧/` | 不改 |
 | `run_pika.py` + `pika_seedvr2.py` | 旧路线：Pika 8 步 HD → SeedVR2。要首尾两帧的镜还用它（`--up none` 再走 `fvsr_batch.py`） | 不改 |
 | `mm_music.py` | 本机 MiniMax Music3 出纯音乐 | 不改 |
 | `cover_long.py` | 中英封面，读 `film_config.py` 的 `COVERS` | 不改 |
 | `frame_strips.py` | 影片抽帧条，拼总表看一眼 | 不改 |
 | `sep_vocals.py` | 配乐里有没有人声，出去人声版 | 不改 |
-| `fish_en.py` | 英文旁白（Fish，过提亮 EQ） | 不改 |
+| `fish_en.py` | 英文旁白（Fish，过提亮 EQ）；改过稿的那几条自动重录 | 不改 |
 
 ## 约定
 
@@ -40,7 +40,7 @@ python episode.py new <项目目录> --type long --title 片名
 
   | 标签 | 画面 |
   |---|---|
-  | `[生…]` | `素材/影片/<前缀><镜号>.mp4`。一镜多条在 `CLIPS` 里写。短了先放慢（最多 15%）再定格，带原片的环境声 |
+  | `[生…]` | `素材/影片/<前缀><镜号>.mp4`。一镜多条在 `CLIPS` 里写。短了先放慢（最多 15%）再定格，带原片的环境声。没有影片的，开头 30 秒内算缺；之后有首帧图 `S<镜号>.png` 就用它慢推顶着，`check`、`final`、`deliver` 末尾点名「缺影片顶替」：故意退的不用管，没出成的要补 |
   | `[主持]` | `素材/影片/H<镜号>.mp4`，对口型片：不放慢、不带原声，会和现在的旁白逐段核（`virtual-host.md`） |
   | `[推]` | `素材/生成/S<镜号>.png` 慢推 14%＋横移 |
   | 其余（`[實]` `[檔＋動畫]` `[動畫]` `[卡]`…） | 查 `SPEC` 和 `CARD_BG`；都没有、又不是只有大字的卡，就是**缺画面** |
@@ -51,6 +51,9 @@ python episode.py new <项目目录> --type long --title 片名
 - **旁白表** `<项目>/vo_lines.json`：`[{"id": "VO_001", "shot": "01", "txt": 全句, "subs": [分好的字幕句…]}]`，
   音频在 `build/vo/<id>.mp3`。时间轴归中文旁白，镜间留 `GAP` 秒；要紧的短句（「她回來了。」0.8 秒）在 `HOLD` 里加停顿，不然画面一闪就过。用 `python vo_table.py` 从讲述稿出，别手抄：
   **一镜只能有一条**（两条会拒绝；以前后一条悄悄盖掉前一条），表里留着稿子标记也会拒绝。
+- **改了稿要重录**：`build/vo/_recorded.json` 记着每条录的是哪句话（英文在 `vo_en/`）。字改了、录音没换的，`vo_table.py`、`check`、`deliver`
+  **每次都报，换了新录音才消**；只改标点不算，`vo_trim.py` 剪过静音不算。听过觉得不用重录：`python film.py check --ok VO_12`（英文 `en check --ok …`）。
+  （以前只在重出旁白表那一次提醒，再跑就不提了，成片会是新字幕配旧声音。）
 - **配乐** `素材/配乐/MM_段N_k.mp3`。部分 1＝冷开场＋第一章，部分 N＝第 N 章。每段把候选接起来，不够长就循环，
   段间 3 秒交叉，被旁白侧链压。
 - **分部**：`part N` 和配乐的「段 N」是同一个划分。
@@ -59,12 +62,13 @@ python episode.py new <项目目录> --type long --title 片名
 
 ```bash
 python vo_table.py              # 讲述稿 → vo_lines.json；列出看法句、改了字要重录的条目
-python film.py check            # 逐镜报画面从哪来，缺的标 !!；主持镜嘴型；开头 30 秒有没有静图；各段配乐；对外的章节时间码。不渲染
+python film.py check            # 逐镜报画面从哪来，缺的标 !!；主持镜嘴型；开头 30 秒有没有静图；各段配乐；对外的章节时间码；
+                                # 末尾：哪几条录音还是旧稿、用了哪些找来的素材、哪几镜缺影片在顶替。不渲染
 python film.py tsv              # build/_shots.tsv：镜号、标签、秒数、章、说明、旁白 —— 写提示词、算帧数用
 python film.py gate2            # 门禁二片 → 门禁二/：深底「看稿」画面 + 旁白 + 配乐 + 烧录字幕，交给用户听
 python vid_prompts.py           # 影片镜清单 + 估时
 python -X utf8 anyflow.py clips # 逐条出影片 → 素材/影片_720/（用 runlog.py 起；已有跳过；约 1.4 秒一帧）
-python -X utf8 fvsr_batch.py    # 放大 → 素材/影片/
+python -X utf8 fvsr_batch.py    # 放大 → 素材/影片/；重出过的影片再跑一遍就会换掉旧的
 python frame_strips.py          # 抽帧条，看有没有硬切、人变了、倒着走
 python film.py shots 05 37 116  # 调参：只渲这几镜 → 成片/_tmp_final/_check_<镜号>.mp4
 python film.py part 2           # 第 2 部分预览
@@ -74,6 +78,8 @@ python film.py en               # <NAME>_音轨_eng.m4a + .en.srt + 英文章节
 python episode.py deliver <项目目录>
 ```
 
+- **出影片、放大、录英文旁白，一批里缺了几条**：单独跑退出码 1；在 `runlog.py` 里后面的步骤照跑，
+  日志末行是 `RUNLOG FAILED  步骤都跑完了，但没出齐：影片（anyflow.py：G05 G07）`，补完那几条从那一步重跑。
 - 在 `build/` 里跑不用带参数；在别处跑加 `--proj <项目目录>`。`--out` 可以把成片写到别处（试渲的时候用）。
 - 各镜渲好的成品在 `成片/_tmp_final/`，旁边的 `NNN.key` 是这一镜的指纹（它在 `SPEC` / `CARD_BG` 里那一条、用到的源文件的大小和修改时间、镜长、尺寸帧率）。**指纹对得上才沿用**：改了配置里镜 05 的取景只重渲镜 05，加一行注释、改别的镜都不动它；换了一张图、重出了一条影片，也只重渲那一镜。
   （2026-11-13 之前按整个 `film_config.py` 的修改时间判断，改哪一处都全片重渲，徐燦 95 镜一个多小时。）

@@ -9,6 +9,8 @@
 - txt / subs 是字幕用的原字；say 是送去配音的文本：去引号书名号、换同音字（film_config.py 的 SAY_SUBS）、转简体（装了 opencc 才转）。
 - 编号跟着镜号走（VO_16a），插一镜不会让后面的录音全部对错行；已有的表里这一镜叫什么就还叫什么。
 - 顺带报三件事：主持人的看法句（对稿头的总表）、[主持] 镜哪几条估计会超过一段对口型的上限、哪几条改了字要重录。
+  要重录的记在 build/vo/_recorded.json，**换了新录音才会消**：重跑几遍都照报，film.py check 和 episode.py deliver 也报。
+  听过觉得不用重录的：python film.py check --ok VO_12 VO_30。
 """
 import argparse, io, json, os, re, sys
 
@@ -55,16 +57,21 @@ def parse(body):
     return [(n, tag, "｜".join(x.strip("｜") for x in ls)) for n, tag, ls in out if ls]
 
 
+def to_say(t, simp):
+    """送去配音的文本：去引号书名号、换同音字、转简体。"""
+    t = re.sub(QUOTES, "", t)
+    for a, b in F.C.SAY_SUBS:
+        t = t.replace(a, b)
+    return simp(t)
+
+
 def build(body, old, simp):
     ids = {v["shot"]: v["id"] for v in old}
     rows = []
     for n, tag, raw in parse(body):
         txt = strip(raw)
         subs = [x.strip() for x in txt.split("｜") if x.strip()]
-        say = re.sub(QUOTES, "", "".join(subs))
-        for a, b in F.C.SAY_SUBS:
-            say = say.replace(a, b)
-        rows.append({"id": ids.get(n, "VO_" + n), "shot": n, "txt": "".join(subs), "subs": subs, "say": simp(say),
+        rows.append({"id": ids.get(n, "VO_" + n), "shot": n, "txt": "".join(subs), "subs": subs, "say": to_say("".join(subs), simp),
                      "chars": len(F.CJK.findall(txt)), "host": tag.startswith("主持")})
     left = [r["shot"] for r in rows if F.MARKS.search(r["txt"] + r["say"])]
     if left:
@@ -88,9 +95,13 @@ def main():
     body = F.body_text(io.open(F.P(F.C.SCRIPT), encoding="utf-8").read())
     dst = F.P(F.C.VO_LINES)
     old = json.load(io.open(dst, encoding="utf-8")) if os.path.isfile(dst) else []
-    rows = build(body, old, to_simplified())
+    simp = to_simplified()
+    rows = build(body, old, simp)
     if not rows:
         F.die("正文里一条旁白都没读到（旁白要写成镜头行下面的 > 开头的行）")
+    # 先对账再覆盖旧表：第一次记账时，旧表里那句就是录音录的那句，覆盖了就没处找
+    redo, dots, _ = F.recorded(F.P(F.C.VO_DIR), {r["id"]: r["say"] for r in rows},
+                               {v["id"]: v.get("say") or to_say(v.get("txt", ""), simp) for v in old}, simp)
     with io.open(dst, "w", encoding="utf-8", newline="\n") as f:
         json.dump(rows, f, ensure_ascii=False, indent=1)
     tot = sum(r["chars"] for r in rows)
@@ -107,11 +118,13 @@ def main():
     for r in hosts:
         if r["chars"] * SEC_PER_CHAR > F.HOST_MAX:
             print("!! 鏡 %s 估 %.0f 秒，一段对口型最多 %.1f 秒：在稿子里拆成 %sa / %sb" % (r["shot"], r["chars"] * SEC_PER_CHAR, F.HOST_MAX, r["shot"], r["shot"]))
-    was = {v["id"]: v.get("say", v.get("txt")) for v in old}
-    redo = [r["id"] for r in rows if r["id"] in was and was[r["id"]] != r["say"]
-            and os.path.isfile(os.path.join(F.P(F.C.VO_DIR), r["id"] + ".mp3"))]
+    if dots:
+        print("只改了标点、录音没换（停顿可能不一样，不算缺）：" + "、".join(dots))
+    for i, x, y in redo:
+        print("   %s %s" % (i, F.differ(x, y)))
     if redo:
-        print("!! 改了字、旧录音还在，要重录（主持镜还要重出对口型）：" + "、".join(redo))
+        print("!! 改了字、录音还是旧的，要重录（主持镜还要重出对口型）：%s。听过觉得不用重录：python film.py check --ok <编号…>"
+              % "、".join(i for i, _, _ in redo))
 
 
 if __name__ == "__main__":

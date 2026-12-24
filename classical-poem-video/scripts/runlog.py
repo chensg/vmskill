@@ -24,6 +24,10 @@
 - 每步都从**步骤文件所在目录**起跑，`cd` 只在这一步内有效。
 - 一步失败（不带 `?` 的），后面的都不跑，日志末行 `RUNLOG FAILED`；全部成功末行 `RUNLOG DONE`；
   被 `stop` 停掉末行 `RUNLOG STOPPED`。等它结束只看末行。
+- **没出齐**：一批几十条里缺了几条，不值得让整夜停下，也不能算完成。批处理脚本把没出的写进环境变量
+  `RUNLOG_MISSING` 指的文件（一行一条，照常退出 0），后面的步骤照跑，末行是
+  `RUNLOG FAILED  步骤都跑完了，但没出齐：影片（anyflow.py：G05 G07）`，退出码 1。带 `?` 的步骤只记进「容忍的失败」。
+  （2026-12-22《李清照》缺 31 条影片，末行照样是 RUNLOG DONE。）
 - 环境里预设 `PYTHONIOENCODING=utf-8 PYTHONUTF8=1`（记忆 python-console-encoding）。
 
 ===== 为什么要这个 =====
@@ -181,7 +185,7 @@ def cmd_run(a):
         print(s, flush=True)
 
     say("=== %s 开始 %s（%d 步，pid %d）" % (time.strftime("%m-%d %H:%M"), os.path.basename(steps_path), len(steps), os.getpid()))
-    t_all, failed, soft = time.time(), None, []
+    t_all, failed, soft, lack = time.time(), None, [], []
     try:
         for i, s in enumerate(steps, 1):
             tag = "[%d/%d] %s" % (i, len(steps), s["name"])
@@ -190,12 +194,20 @@ def cmd_run(a):
             io.open(sh, "w", encoding="utf-8", newline="\n").write("set -e\n" + "\n".join(s["body"]) + "\n")
             say("=== %s %s" % (time.strftime("%H:%M"), tag))
             t0 = time.time()
+            miss = sh[:-3] + ".missing"
             with open(out, "wb") as fo:
                 kw = {} if os.name == "nt" else {"start_new_session": True}
-                rc = subprocess.call([bash, sh], cwd=cwd, env=env, stdout=fo, stderr=subprocess.STDOUT, **kw)
+                rc = subprocess.call([bash, sh], cwd=cwd, env=dict(env, RUNLOG_MISSING=miss), stdout=fo, stderr=subprocess.STDOUT, **kw)
             for l in tail(out, TAIL):
                 say("    " + l[:300])
+            gone = "；".join(tail(miss, 99))
+            if gone:
+                say("    !! 没出齐：%s" % gone)
+                if not s["optional"]:
+                    lack.append("%s（%s）" % (s["name"], gone))
             if rc == 0:
+                if gone and s["optional"]:
+                    soft.append("%s（没出齐：%s）" % (s["name"], gone))
                 say("    ✓ %s" % dur(time.time() - t0))
                 continue
             if s["optional"]:
@@ -206,7 +218,10 @@ def cmd_run(a):
             failed = s["name"]
             break
         if failed:
-            say("RUNLOG FAILED  %s（总 %s）" % (failed, dur(time.time() - t_all)))
+            say("RUNLOG FAILED  %s（总 %s）%s" % (failed, dur(time.time() - t_all), "；前面没出齐：" + "、".join(lack) if lack else ""))
+            rc_all = 1
+        elif lack:
+            say("RUNLOG FAILED  步骤都跑完了，但没出齐：%s（总 %s）" % ("、".join(lack), dur(time.time() - t_all)))
             rc_all = 1
         else:
             extra = "；容忍的失败：%s" % "、".join(soft) if soft else ""
