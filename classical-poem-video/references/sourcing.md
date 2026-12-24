@@ -146,6 +146,18 @@ no border of any kind — the paper must never show a visible boundary line.**
 构图特征？** 是的话就写死，而且写清"必须"、"不能"，不要写"最好"、"氛围上"。
 气氛可以描述，承重的结构不行。
 
+### 共用前缀只写每一张都成立的话（2026-12-24《包公的兒媳婦》，ChatGPT 出图）
+
+一百多张宋朝画面共用一段前缀，里面有一句「女子的外衣是直领、长裙」。没有女子的镜，它就自己添一个穿粉外衣戴花的（十来张）；
+1973 年挖墓那张没写在中国，出来是西方考古队蹲在罗马遗迹里。141 张因此修了两轮，12 张＋30 张。
+
+- **前缀拆开，按画面拼**：人人适用的衣服一句；女装那句只在画面句里真有女子、或者挂了女子的定妆时才加；近现代的写明在中国、都是中国人。
+- 有人的镜加一句 `The picture shows only the people described below and nobody else, no onlookers in the background.`
+- **稿子的硬规矩要写进每一张受管的提示词**，只留在「製作要點」里没有用：「一九七三年以後不拍臉」没写进去，祠堂那张露了六张脸。
+- **验收对着旁白看，别只对着画面说明**：孩子还养在外面，她房里却摆着婴儿床；她正披头散发站在公公面前，前景却是个戴官帽的男人。单看都是好图。
+- 修图比重出稳：挂旧图，写 `Edit the first attached picture. <只写要改的>. Everything not mentioned above stays exactly as it is in the first attached picture: faces, clothes, poses, place, light, framing and size.`
+  去掉一个人，要写明那块地方补什么（柱子、窗、墙）；数得出个数的东西（十一口箱子）已经对了，就只修不重出。
+
 ### 禁止「任何文字与字母」会把钟的指针和刻度一起干掉
 
 段一在禁止项里写了"任何文字与字母"，成片里两台钟的表盘是**纯白空盘**，
