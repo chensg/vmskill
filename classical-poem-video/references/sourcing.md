@@ -157,6 +157,15 @@ no border of any kind — the paper must never show a visible boundary line.**
 - **验收对着旁白看，别只对着画面说明**：孩子还养在外面，她房里却摆着婴儿床；她正披头散发站在公公面前，前景却是个戴官帽的男人。单看都是好图。
 - 修图比重出稳：挂旧图，写 `Edit the first attached picture. <只写要改的>. Everything not mentioned above stays exactly as it is in the first attached picture: faces, clothes, poses, place, light, framing and size.`
   去掉一个人，要写明那块地方补什么（柱子、窗、墙）；数得出个数的东西（十一口箱子）已经对了，就只修不重出。
+- **真实地点写明地形**：只写「雲林海邊的廟」，它给庙后面长出一座山崖，云林那段海岸是平的，台湾观众一眼看得出。写成 `flat sandy coast, no hills, no cliffs`。
+  已经出来的，本机 `qwen_edit.py fix <out> "Remove the hills …" <原图> --fast` 能单独去掉背景里的山，其余不动；输出比原图矮几像素，要裁齐再缩回原尺寸。
+
+### 碑文、书页的特写，字要用真的
+
+出图模型写的碑文远看像，放大全是假字。整块石碑的远景可以留着，**推近的镜不要拿那张图放大**：
+用脚本把查证过的原文刻到石面上（字的距离变换当刀口深度，加粗糙度和斜光），缺字的地方画成磨平的一块。
+例子 `D:/ani/包拯/build/make_epitaph.py`（崔氏墓志，2880×1620，三秒出一张）。
+要紧的那句排在画面上半，下面三分之一让光自然暗下去，字幕才不会和碑文打架。这种镜不跑图生影片，字会化掉，照样慢推。
 
 ### 禁止「任何文字与字母」会把钟的指针和刻度一起干掉
 
