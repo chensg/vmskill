@@ -150,5 +150,11 @@ for (const [k,u] of Object.entries(srcs)) { await app.loadGraphData(await (await
 - 空镜用 `vid_prompts.py` 的 `EMPTY`，结尾会换成不提人、不提走路的那一句。
 - **「走路的人要朝前走」只写在真有人走的镜**（`+ WALK`）。以前放在每条的结尾，站着不动的人也会走出去
   （2026-12-23 四条对照：两个种子，有这句的都走了，没这句的都站住）。
+- 那一句也别写成「People walk forwards」：独自跑出帐篷的人身边冒出一群人（2026-12-25 曹操 01）。写「The walking goes forwards, in the direction the walker is facing.」
+- **「very slow gentle push in」常常推得很猛**，4 秒就把头顶、两边的人、手里的东西推出画面（曹操 164 条里 7 条因此重出）。
+  合照、全身、数人数的画面、拿长东西的人改写锁机位：「The camera is locked on a tripod: the framing stays exactly the same from the first to the last frame.」重出全过，人照样会动。
+- 首帧裁切先看有没有切到头：切掉的头影片会自己补画，镜头跟着乱移。
+- 写了「smoke rises」，烟会从砚台、碗里冒出来；画面里没有点着的香炉就别写烟。
+- 表情要写嘴：小孩、哭求的人只写「serious / with passion」会张嘴像哭喊；写「his lips pressed firmly together」「speaks quietly, with dignity」。
 - 出坏了换种子重跑（`anyflow.py clips <id> --redo --seed 7`），别往提示词里加禁令；两个种子都不行就退回静帧慢推。
   重跑完**再跑一遍 `fvsr_batch.py`**：它认得出原片换过，只重新放大那几条。
